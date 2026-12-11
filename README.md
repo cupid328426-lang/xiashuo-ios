@@ -14,10 +14,9 @@ App 显示名：夏说；Bundle ID：`com.xiashuo.reader`。
 脚手架已就绪：Capacitor 工程、iOS 原生项目（`ios/`）、构建工作流
 （`.github/workflows/build-ipa.yml`）都在。两个卡点已解决：
 
-- **公开线上地址**：静态版已建成并公开分享（artifact `xia-shuo`，与完整版同界面同功能，
-  无服务端代理、直接连书源 API、不自带书源），链接
-  `https://muse.ai/s/xia-shuo-xkm6wxtxnjn2xlxc/WFfSCe3cE-DLP1_3HjuoUIDLjKx_Rw45xyDTQGcfy5A`，
-  已填入 `capacitor.config.ts` 的 `server.url` 并 `npx cap sync ios` 同步。
+- **线上地址**：App 托管在用户自己的 VPS 上，`https://derp.xxcupid.cn:8443/`（与 API
+  代理同源，无 CSP 限制），已填入 `capacitor.config.ts` 的 `server.url` 并
+  `npx cap sync ios` 同步。旧 muse.ai 公开链接因页面 CSP 拦截跨域请求已弃用。
 - **GitHub 登录**：本机 gh CLI 已登录用户自己的账号 `cupid328426-lang`
   （设备码流程，用户本人在 github.com/login/device 授权）。
 

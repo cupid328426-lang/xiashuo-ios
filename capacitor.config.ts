@@ -5,9 +5,9 @@ const config: CapacitorConfig = {
   appName: '夏说',
   webDir: 'www',
   server: {
-    // 静态版 artifact xia-shuo 的公开分享地址（已公开，2026-12-11）。
-    // 静态版无服务端代理，App 在 iPhone 上直接连书源 API（接口已验证允许跨域）。
-    url: 'https://muse.ai/s/xia-shuo-xkm6wxtxnjn2xlxc/WFfSCe3cE-DLP1_3HjuoUIDLjKx_Rw45xyDTQGcfy5A',
+    // App 托管在用户自己的 VPS 上（与 API 代理同源，无 CSP 限制）。
+    // 旧公开链接的页面 CSP 会拦截全部跨域请求，已弃用。
+    url: 'https://derp.xxcupid.cn:8443/',
     cleartext: false,
   },
 };
