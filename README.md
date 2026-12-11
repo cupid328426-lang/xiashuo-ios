@@ -12,37 +12,22 @@ App 显示名：夏说；Bundle ID：`com.xiashuo.reader`。
 ## 当前状态（2026-12-11）
 
 脚手架已就绪：Capacitor 工程、iOS 原生项目（`ios/`）、构建工作流
-（`.github/workflows/build-ipa.yml`）都在。构建本身还**没有跑**，卡在下面两件事：
+（`.github/workflows/build-ipa.yml`）都在。两个卡点已解决：
 
-### 卡点 1：本机 gh CLI 未登录 GitHub
+- **公开线上地址**：静态版已建成并公开分享（artifact `xia-shuo`，与完整版同界面同功能，
+  无服务端代理、直接连书源 API、不自带书源），链接
+  `https://muse.ai/s/xia-shuo-xkm6wxtxnjn2xlxc/WFfSCe3cE-DLP1_3HjuoUIDLjKx_Rw45xyDTQGcfy5A`，
+  已填入 `capacitor.config.ts` 的 `server.url` 并 `npx cap sync ios` 同步。
+- **GitHub 登录**：本机 gh CLI 已登录用户自己的账号 `cupid328426-lang`
+  （设备码流程，用户本人在 github.com/login/device 授权）。
 
-`gh auth status` 显示未登录任何 GitHub 账号。按要求不替用户注册账号。
-需要用户在**本机**执行 `gh auth login` 完成 GitHub 登录（会打开浏览器或给设备码），
-之后再执行：
+构建命令：
 
 ```bash
 cd ~/workspace/xiashuo-ipa
 gh repo create xiashuo-ios --public --source=. --push
 gh workflow run build-ipa.yml
 ```
-
-或手动在 GitHub 网页建仓库后：
-
-```bash
-git remote add origin https://github.com/<用户名>/xiashuo-ios.git
-git push -u origin main
-```
-
-### 卡点 2：artifact 还没有公开线上地址
-
-`artifact.status` 显示 `xiao-shuo-yue-du-qi` 未公开分享（`share.url` 为 null），
-壳现在没有可加载的 URL。`capacitor.config.ts` 里的 `server.url` 目前是占位符
-`https://REPLACE-WITH-PUBLIC-ARTIFACT-URL`。
-
-需要用户明确同意公开分享该 artifact 后，把分享得到的线上地址填进
-`capacitor.config.ts` 的 `server.url`，再执行 `npx cap sync ios`，提交并推送，
-工作流才会编出能用的 IPA。注意：公开分享后任何人拿到链接都能打开这个 App 页面
-（登录 token 存在各设备本地，不会随分享泄露）。
 
 ## 工作流
 

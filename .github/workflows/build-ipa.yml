@@ -1,7 +1,7 @@
 name: Build unsigned IPA
 
 # 夏说 (com.xiashuo.reader) 的未签名 IPA 构建。
-# 壳用 Capacitor 加载 artifact 线上地址（fullstack App，不离线打包前端）。
+# 壳用 Capacitor 加载 artifact 线上地址（静态版 App，不离线打包前端）。
 # 产物为未签名 .ipa，用户用 AltStore 自签安装。
 
 on:
