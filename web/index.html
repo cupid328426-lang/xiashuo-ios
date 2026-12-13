@@ -988,20 +988,27 @@
       .flip-backclip { z-index: 5; will-change: clip-path; }
       .flip-backinner { position: absolute; inset: 0; transform-origin: 0 0; -webkit-transform-origin: 0 0; will-change: transform; }
       .flip-slice { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-      /* 折线阴影条：静态渐变，JS 只转/移 transform 对齐折线。
-         cast 投在露出下页上（折线靠页角一侧），frontshade 贴纸背带边、是
-         卷起纸叶投在当前页上的影，backshade 是纸背近折线暗、
-         中段高光、近页边再压暗的卷面光影。 */
+      /* 折线阴影条：静态多段柔和渐变（v1.33 降峰值、拉长
+         衰减距离，近似余弦 falloff，不再有硬影带），JS 只
+         转/移 transform 对齐折线。cast 投在露出下页上（折线
+         靠页角一侧），frontshade 贴纸背带边、是卷起纸叶投在
+         当前页上的影，backshade 是纸背近折线暗、中段高光、
+         近纸边亮 rim 后压暗的卷面光影（按 160px 带宽设计，
+         JS 用 scaleY 随实际带宽拉伸，高光位置始终在带中段）。 */
       .flip-shade { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; -webkit-transform-origin: 0 0; will-change: transform, opacity; opacity: 0; }
-      .flip-cast { z-index: 2; background: linear-gradient(to bottom, rgba(43,32,18,0.34), rgba(43,32,18,0.16) 34px, rgba(43,32,18,0) 96px); }
-      .flip-frontshade { z-index: 4; background: linear-gradient(to bottom, rgba(43,32,18,0.30), rgba(43,32,18,0.10) 30px, rgba(43,32,18,0) 84px); }
-      .flip-backshade { background: linear-gradient(to bottom, rgba(43,32,18,0.34), rgba(43,32,18,0.12) 26px, rgba(255,255,255,0.16) 62px, rgba(255,255,255,0.02) 105px, rgba(43,32,18,0.14) 150px, rgba(43,32,18,0.20) 230px); }
-      /* 波纹翻页（v1.32 Zheng）：目标页克隆层 clip-path 圆形
-         从按下处扩散，圆内文字全程清晰不变形；波峰环是径向
-         渐变圆环（高光+阴影）同心扩散，余波第二圈延迟衰减。
-         只加 1 层克隆 + 2 个渐变环，transform/clip-path 合成。 */
-      .ripple-layer { position: absolute; inset: 0; overflow: hidden; z-index: 2; will-change: clip-path; }
-      .ripple-ring { position: absolute; left: 0; top: 0; width: 240px; height: 240px; border-radius: 50%; pointer-events: none; transform-origin: 0 0; -webkit-transform-origin: 0 0; will-change: transform, opacity; opacity: 0; }
+      .flip-cast { z-index: 2; background: linear-gradient(to bottom, rgba(43,32,18,0.24), rgba(43,32,18,0.17) 26px, rgba(43,32,18,0.10) 58px, rgba(43,32,18,0.045) 104px, rgba(43,32,18,0.012) 152px, rgba(43,32,18,0) 200px); }
+      .flip-frontshade { z-index: 4; background: linear-gradient(to bottom, rgba(43,32,18,0.20), rgba(43,32,18,0.135) 22px, rgba(43,32,18,0.07) 50px, rgba(43,32,18,0.028) 90px, rgba(43,32,18,0.006) 132px, rgba(43,32,18,0) 170px); }
+      .flip-backshade { background: linear-gradient(to bottom, rgba(43,32,18,0.27), rgba(43,32,18,0.17) 16px, rgba(43,32,18,0.075) 40px, rgba(43,32,18,0.015) 64px, rgba(255,255,255,0.055) 84px, rgba(255,255,255,0.125) 104px, rgba(255,255,255,0.05) 126px, rgba(255,255,255,0.085) 142px, rgba(43,32,18,0.045) 154px, rgba(43,32,18,0.13) 160px); }
+      /* 波纹翻页（v1.32 Zheng，v1.33 羽化圆边）：目标页克隆
+         层用径向渐变 mask 从按下处扩散，圆边 60–90px 平滑
+         渐隐（不再是硬边圆形裁剪），圆内文字全程清晰不变形；
+         波峰环是低对比径向渐变圆环（高光+阴影）同心扩散，
+         峰值正对羽化带，余波第二圈延迟衰减。只加 1 层克隆
+         + 2 个渐变环，transform/mask 合成。环元素 480px、
+         渐变 closest-side：50% 停点半径=120px 元素坐标，
+         JS scale=半径/120 时峰值恰落在扩散圆边上。 */
+      .ripple-layer { position: absolute; inset: 0; overflow: hidden; z-index: 2; transform: translateZ(0); -webkit-transform: translateZ(0); }
+      .ripple-ring { position: absolute; left: 0; top: 0; width: 480px; height: 480px; border-radius: 50%; pointer-events: none; transform-origin: 0 0; -webkit-transform-origin: 0 0; will-change: transform, opacity; opacity: 0; }
       .ripple-ring-echo { z-index: 3; }
       .ripple-ring-main { z-index: 4; }
       /* 仿古主题背景图：挂在固定根层（不随滚动），正文区透明
@@ -1362,7 +1369,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.32 · 2026-12-13";
+      var APP_BUILD_LABEL = "X说 v1.33 · 2026-12-13";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -12537,9 +12544,11 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         function flipCornerAt(p, dir) {
           var W = scroll.clientWidth, H = scroll.clientHeight;
           var t = dir > 0 ? p : 1 - p, u = 1 - t;
+          /* v1.33 控制点再抬高（y 0.05H→-0.02H）：页角更早
+             离开底边，折线全程保持明显对角，不再近竖直。 */
           return {
-            x: u * u * W + 2 * u * t * (-0.15 * W) + t * t * (-W),
-            y: u * u * H + 2 * u * t * (0.05 * H) + t * t * H,
+            x: u * u * W + 2 * u * t * (-0.08 * W) + t * t * (-W),
+            y: u * u * H + 2 * u * t * (-0.02 * H) + t * t * H,
           };
         }
         /* 多边形按折线半平面裁剪（Sutherland–Hodgman）：
@@ -12598,17 +12607,19 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           /* 纸背只露折线旁一条卷面带（视频里纸背是斜带、
              不是整半页镜像）：带宽在折线中点最宽、向两端
              高斯收窄成尖，带边因此微弯。用带边折线逐段
-             半平面裁剪纸背多边形。 */
+             半平面裁剪纸背多边形。v1.33 带宽 0.34W→0.46W
+             （真机反馈太窄像一条竖带）、高斯 σ 放宽两端不
+             过早收尖、带边分段 12→16 更顺滑。 */
           var fx = -ny, fy = nx;
           var diag = Math.sqrt(W * W + H * H);
-          var bandMax = 0.34 * W * Math.min(1, dist / (0.45 * W));
+          var bandMax = 0.46 * W * Math.min(1, dist / (0.38 * W));
           var lead = [];
-          for (var li = 0; li <= 12; li++) {
-            var ls = -0.75 * diag + 1.5 * diag * li / 12;
-            var lw = bandMax * Math.exp(-Math.pow(ls / (0.62 * H), 2));
+          for (var li = 0; li <= 16; li++) {
+            var ls = -0.75 * diag + 1.5 * diag * li / 16;
+            var lw = bandMax * Math.exp(-Math.pow(ls / (0.88 * H), 2));
             lead.push([mx + fx * ls - nx * lw, my + fy * ls - ny * lw]);
           }
-          for (var lj = 0; lj < 12; lj++) {
+          for (var lj = 0; lj < 16; lj++) {
             var la = lead[lj], lb = lead[lj + 1];
             var lnx = -(lb[1] - la[1]), lny = lb[0] - la[0];
             back = flipClipHalf(back, la[0], la[1], lnx, lny,
@@ -12631,25 +12642,32 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           remain.forEach(function (pt) { if (pt[0] > remainW) remainW = pt[0]; });
           var strength = Math.min(1, dist / (0.55 * W)) *
             Math.min(1, remainW / (0.22 * W) + 0.15);
-          function strip(el, phi, opacity, cx, cy) {
+          function strip(el, phi, opacity, cx, cy, scaleY) {
             el.style.transform = "translate(" + cx.toFixed(1) + "px," + cy.toFixed(1) +
-              "px) rotate(" + phi.toFixed(5) + "rad) translate(-50%,0)";
+              "px) rotate(" + phi.toFixed(5) + "rad) translate(-50%,0)" +
+              (scaleY ? " scale(1," + scaleY.toFixed(3) + ")" : "");
             el.style.opacity = opacity.toFixed(3);
           }
           /* cast 向页角侧（露出下页）投影，frontShade/backShade
              向剩余区侧：前者是卷叶投在当前页上的影，后者贴在
              纸背上做卷面光影（近折线暗、中段高光）。 */
-          strip(st.cast, Math.atan2(-nx, ny), 0.95 * strength, mx, my);
+          strip(st.cast, Math.atan2(-nx, ny), 0.92 * strength, mx, my);
           /* frontShade 贴纸背带边外侧：卷叶投在当前页上的影
              在带边旁，不在折线旁（折线旁被纸背盖住） */
-          strip(st.frontShade, Math.atan2(nx, -ny), 0.9 * strength,
-            mx - nx * bandMax * 0.92, my - ny * bandMax * 0.92);
-          strip(st.backShade, Math.atan2(nx, -ny), Math.min(1, dist / (0.4 * W)), mx, my);
+          strip(st.frontShade, Math.atan2(nx, -ny), 0.88 * strength,
+            mx - nx * bandMax * 0.94, my - ny * bandMax * 0.94);
+          /* backShade 渐变按 160px 带宽设计，scaleY 随实际
+             带宽拉伸：高光/纸边 rim 始终落在带中段/带边，
+             带变宽光影跟着舒展，不挤在折线旁。 */
+          strip(st.backShade, Math.atan2(nx, -ny),
+            Math.min(1, dist / (0.34 * W)) * (0.35 + 0.65 * strength), mx, my,
+            Math.min(1.7, Math.max(0.45, bandMax / 160)));
           st.stage.setAttribute("data-flip-progress", p.toFixed(3));
         }
         function flipTeardown() {
           if (!flipState) return;
           if (flipState.animId) cancelAnimationFrame(flipState.animId);
+          if (flipState.dragAnimId) cancelAnimationFrame(flipState.dragAnimId);
           if (flipState.stage && flipState.stage.parentNode) flipState.stage.remove();
           flipState = null;
         }
@@ -12681,8 +12699,11 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           var underSlice = dir > 0 ? targetSlice : curSlice;
           if (underSlice) under.appendChild(underSlice);
           function paperBg(node, darken) {
+            /* v1.33 纸背只压暗一丝（90%→94% 混黑）：纸背与
+               正面同纸，区别主要靠卷面光影渐变，不靠整面
+               发灰，灰一块正是显假的主因。 */
             node.style.backgroundColor = darken
-              ? "color-mix(in srgb, " + theme.bg + " 90%, #000000)"
+              ? "color-mix(in srgb, " + theme.bg + " 94%, #000000)"
               : theme.bg;
             if (theme.img) {
               node.style.backgroundImage =
@@ -12690,7 +12711,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
               node.style.backgroundSize = "cover,cover";
               node.style.backgroundPosition = "center right,center right";
               node.style.backgroundRepeat = "no-repeat,no-repeat";
-              if (darken) node.style.filter = "brightness(0.94)";
+              if (darken) node.style.filter = "brightness(0.965)";
             }
           }
           var front = el('<div class="flip-front"></div>');
@@ -12700,7 +12721,9 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           paperBg(backInner, true);
           if (leafSlice) {
             var backSlice = leafSlice.cloneNode(true);
-            backSlice.style.opacity = "0.18";
+            /* v1.33 透印反字 0.18→0.07：真纸透印只是隐约
+               一层，太清楚会和正面文字打架显假。 */
+            backSlice.style.opacity = "0.07";
             backInner.appendChild(backSlice);
             front.appendChild(leafSlice);
           }
@@ -12725,7 +12748,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             front: front, backClip: backClip, backInner: backInner,
             cast: cast, frontShade: frontShade, backShade: backShade,
             width: W, height: H, corner: flipCornerAt(0, dir),
-            animId: 0, dragging: false,
+            animId: 0, dragging: false, dragTarget: null, dragAnimId: 0,
           };
           flipPaintProgress();
           if (window.__diagBeacon) window.__diagBeacon("flip-start-" + (dir > 0 ? "next" : "prev"));
@@ -12760,6 +12783,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         function flipAnimateTo(done) {
           if (!flipState) return;
           var st = flipState;
+          if (st.dragAnimId) { cancelAnimationFrame(st.dragAnimId); st.dragAnimId = 0; }
           st.stage.setAttribute("data-flip-state", done ? "completing" : "rebounding");
           var from = st.progress, to = done ? 1 : 0;
           var W = st.width, H = st.height;
@@ -12771,17 +12795,23 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             : flipCornerAt(from, st.dir);
           var cornerTo = flipCornerAt(to, st.dir);
           var ctrl = (from < 0.001 || from > 0.999)
-            ? { x: -0.15 * W, y: 0.05 * H }
+            ? { x: -0.08 * W, y: -0.02 * H }
             : {
                 x: (cornerFrom.x + cornerTo.x) / 2,
-                y: Math.min(cornerFrom.y, cornerTo.y) - (done ? 0.45 : 0.14) * H,
+                y: Math.min(cornerFrom.y, cornerTo.y) - (done ? 0.42 : 0.14) * H,
               };
-          var dur = Math.max(200, 620 * Math.abs(to - from));
+          /* v1.33 缓动：完成用 smootherstep（起页慢、中段
+             快、落页慢，两端速度都为零，纸落下不砸），时长
+             620→700ms 给卷曲展开留时间；回弹用普通 easeInOut
+             稍快收回。 */
+          var dur = Math.max(220, (done ? 700 : 460) * Math.abs(to - from));
           var t0 = performance.now();
           var stepFn = function (now) {
             if (flipState !== st) return;
             var p = Math.min((now - t0) / dur, 1);
-            var e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+            var e = done
+              ? p * p * p * (p * (p * 6 - 15) + 10)
+              : (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
             st.progress = from + (to - from) * e;
             var u = 1 - e;
             st.corner = {
@@ -12855,25 +12885,39 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         function ripplePaint() {
           if (!rippleState) return;
           var st = rippleState;
-          var clip = "circle(" + st.r.toFixed(1) + "px at " +
-            st.cx.toFixed(1) + "px " + st.cy.toFixed(1) + "px)";
-          st.layer.style.clipPath = clip;
-          st.layer.style.webkitClipPath = clip;
+          /* v1.33 圆边羽化：径向渐变 mask 代替硬边 clip-path，
+             羽化带 60–90px 内 alpha 按 smoothstep 五段渐隐
+             （两端斜率都为零，边缘与圆内/圆外都无接缝），
+             目标页在带内柔和融进当前页，四周不再一圈硬边。
+             r 是羽化外沿，r-feather 内全不透明。 */
+          var f = st.feather, r = st.r;
+          function stop(alpha, rad) {
+            return "rgba(0,0,0," + alpha + ") " + Math.max(0, rad).toFixed(1) + "px";
+          }
+          var mask = "radial-gradient(circle at " + st.cx.toFixed(1) + "px " +
+            st.cy.toFixed(1) + "px, " + stop(1, 0) + ", " + stop(1, r - f) + ", " +
+            stop(0.84, r - f * 0.75) + ", " + stop(0.5, r - f * 0.5) + ", " +
+            stop(0.16, r - f * 0.25) + ", " + stop(0, r) + ")";
+          st.layer.style.maskImage = mask;
+          st.layer.style.webkitMaskImage = mask;
           st.progress = st.maxR > 0 ? Math.min(st.r / st.maxR, 1) : 0;
           /* 波峰环光影：起波渐显、扫满前淡出，不在目标页上
-             留一圈硬环；余波环半径滞后、按余波%衰减。 */
-          var fade = Math.min(1, st.r / 50) *
-            (st.progress > 0.92 ? Math.max(0, (1 - st.progress) / 0.08) : 1);
+             留一圈硬环；余波环半径滞后、按余波%再打五五折
+             衰减（v1.33 更淡，只留一丝水痕）。环峰值对准
+             羽化带中段（r-feather/2），光影正好压住两页交
+             融处，文字重影被波面盖住不跳。 */
+          var fade = Math.min(1, st.r / 70) *
+            (st.progress > 0.9 ? Math.max(0, (1 - st.progress) / 0.1) : 1);
           var ringOpacity = (st.light / 100) * fade;
           function ring(el, radius, opacity) {
-            var scale = Math.max(radius + st.crest / 2, 0) / 120;
+            var scale = Math.max(radius, 0) / 120;
             el.style.transform = "translate(" + st.cx.toFixed(1) + "px," + st.cy.toFixed(1) +
-              "px) scale(" + scale.toFixed(4) + ") translate(-120px,-120px)";
+              "px) scale(" + scale.toFixed(4) + ") translate(-240px,-240px)";
             el.style.opacity = opacity.toFixed(3);
           }
-          ring(st.ring, st.r, ringOpacity);
-          var r2 = Math.max(0, st.r - st.crest * 2.2);
-          ring(st.ring2, r2, r2 > 0 ? ringOpacity * st.echo / 100 : 0);
+          ring(st.ring, Math.max(0, st.r - f * 0.5), ringOpacity);
+          var r2 = Math.max(0, st.r - st.crest * 2.8 - 36);
+          ring(st.ring2, r2, r2 > 0 ? ringOpacity * st.echo / 100 * 0.55 : 0);
           st.stage.setAttribute("data-ripple-progress", st.progress.toFixed(3));
         }
         function rippleBegin(dir, target, cx, cy) {
@@ -12904,14 +12948,24 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             : flipCurrentSlice(target.offset);
           if (targetSlice) layer.appendChild(targetSlice);
           var rs = rippleSettings();
-          /* 波峰环渐变：内侧高光、外侧阴影，带宽占环直径比例
-             由波峰宽度滑杆定（基准直径 240px，缩放扩散时
-             带宽随半径一起长，像真水波）。 */
-          var cf = Math.min(0.45, Math.max(0.08, rs.crest / 240));
-          var grad = "radial-gradient(circle, rgba(0,0,0,0) " + ((0.5 - cf * 0.5) * 100).toFixed(1) +
-            "%, rgba(255,255,255,0.55) " + ((0.5 - cf * 0.18) * 100).toFixed(1) +
-            "%, rgba(43,32,18,0.38) " + ((0.5 + cf * 0.22) * 100).toFixed(1) +
-            "%, rgba(0,0,0,0) " + ((0.5 + cf * 0.5) * 100).toFixed(1) + "%)";
+          /* 波峰环渐变（v1.33 更柔更宽低对比）：closest-side
+             圆，50% 停点=环峰值半径，JS scale 后正落在羽化
+             带中段；内侧高光、外侧阴影各多段渐隐，峰值
+             alpha 从 0.55/0.38 降到 0.30/0.18，带宽由波峰
+             宽度滑杆定、随半径一起长，像真水波散开变平。 */
+          var b = Math.min(12, Math.max(2, rs.crest / 9.4));
+          function gstop(color, alpha, off) {
+            return "rgba(" + color + "," + alpha + ") " + (50 + off * b).toFixed(2) + "%";
+          }
+          var grad = "radial-gradient(circle closest-side, " +
+            gstop("255,255,255", 0, -1) + ", " +
+            gstop("255,255,255", 0.10, -0.62) + ", " +
+            gstop("255,255,255", 0.30, -0.28) + ", " +
+            gstop("255,255,255", 0.12, -0.05) + ", " +
+            gstop("43,32,18", 0.06, 0.18) + ", " +
+            gstop("43,32,18", 0.18, 0.48) + ", " +
+            gstop("43,32,18", 0.07, 0.85) + ", " +
+            gstop("43,32,18", 0, 1.45) + ")";
           var ring2 = el('<div class="ripple-ring ripple-ring-echo"></div>');
           var ring = el('<div class="ripple-ring ripple-ring-main"></div>');
           ring.style.background = grad;
@@ -12920,15 +12974,19 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           stage.appendChild(ring2);
           stage.appendChild(ring);
           root.appendChild(stage);
+          /* 羽化宽度随波峰滑杆走，钳在 60–90px；maxR 含
+             整个羽化带：扫满时全屏已全不透明、环已淡完，
+             提交切页与最后一帧严丝合缝，无跳变。 */
+          var feather = Math.min(90, Math.max(60, rs.crest * 1.3));
           var maxR = Math.max(
             Math.sqrt(cx * cx + cy * cy),
             Math.sqrt((W - cx) * (W - cx) + cy * cy),
             Math.sqrt(cx * cx + (H - cy) * (H - cy)),
-            Math.sqrt((W - cx) * (W - cx) + (H - cy) * (H - cy))) + rs.crest;
+            Math.sqrt((W - cx) * (W - cx) + (H - cy) * (H - cy))) + feather + 2;
           rippleState = {
             dir: dir, target: target, stage: stage, layer: layer,
             ring: ring, ring2: ring2, cx: cx, cy: cy, r: 0, maxR: maxR,
-            crest: rs.crest, echo: rs.echo, light: rs.light,
+            crest: rs.crest, echo: rs.echo, light: rs.light, feather: feather,
             progress: 0, animId: 0, dragging: false,
           };
           ripplePaint();
@@ -12954,8 +13012,10 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           var stepFn = function (now) {
             if (rippleState !== st) return;
             var p = Math.min((now - t0) / dur, 1);
-            /* 扫满先快后缓（波前减速），回弹先缓后快收回 */
-            var e = done ? 1 - Math.pow(1 - p, 3) : p * p;
+            /* 扫满缓出（v1.33 指数 3→2.6：起波不窜、末段
+               速度归零，落到全屏时无跳变），回弹 smoothstep
+               两端都缓，收回圆心不砸。 */
+            var e = done ? 1 - Math.pow(1 - p, 2.6) : p * p * (3 - 2 * p);
             st.r = from + (to - from) * e;
             ripplePaint();
             if (p < 1) { st.animId = requestAnimationFrame(stepFn); return; }
@@ -13192,19 +13252,45 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           flipState.progress = Math.min(Math.max(Math.abs(dx) / width, 0), 1);
           /* 页角跟手指：下一页页角从右下被带走（横向放大补
              折线半程几何 + 自动上抬，横拖也有对角折线）；
-             上一页页角沿视频轨迹反向进入。 */
+             上一页页角沿视频轨迹反向进入。v1.33 自动上抬
+             0.16H→0.36H：手指贴底边横拖时折线也保持明显
+             对角（真机反馈折线太竖）；横向放大 1.7→1.55，
+             页角略滞后手指像纸有阻力。 */
           var H = scroll.clientHeight;
+          var target;
           if (flipState.dir > 0) {
-            flipState.corner = {
-              x: Math.min(Math.max(width + dx * 1.7, -width), width),
+            target = {
+              x: Math.min(Math.max(width + dx * 1.55, -width), width),
               y: Math.min(Math.max(
-                H + dy * 1.2 - Math.sin(Math.PI * flipState.progress) * 0.16 * H,
+                H + dy * 0.9 - Math.sin(Math.PI * flipState.progress) * 0.36 * H,
                 -0.25 * H), H),
             };
           } else {
-            flipState.corner = flipCornerAt(flipState.progress, -1);
+            target = flipCornerAt(flipState.progress, -1);
           }
-          flipPaintProgress();
+          /* 跟手阻尼（v1.33）：页角不硬贴手指，rAF 里向目
+             标指数逼近（每帧走剩余距离 30%），快拖时纸叶
+             微微拖后、停手自动追上，像真纸的惯性；松手时
+             动画从当前实际页角续走，无跳变。 */
+          flipState.dragTarget = target;
+          if (!flipState.dragAnimId) {
+            var dampStep = function () {
+              if (!flipState || !flipState.dragging || !flipState.dragTarget) {
+                if (flipState) flipState.dragAnimId = 0;
+                return;
+              }
+              var c = flipState.corner, tg = flipState.dragTarget;
+              c.x += (tg.x - c.x) * 0.3;
+              c.y += (tg.y - c.y) * 0.3;
+              flipPaintProgress();
+              if (Math.abs(tg.x - c.x) < 0.5 && Math.abs(tg.y - c.y) < 0.5) {
+                flipState.dragAnimId = 0;
+                return;
+              }
+              flipState.dragAnimId = requestAnimationFrame(dampStep);
+            };
+            flipState.dragAnimId = requestAnimationFrame(dampStep);
+          }
         }
         function flipDragEnd(clientX) {
           if (pageMode() === "ripple") return rippleDragEnd(clientX);
