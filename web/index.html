@@ -974,12 +974,14 @@
          整页动画与合成器惯性打架，表现为点按/横滑翻不动。 */
       .reader-scroll.paged { touch-action: none; scrollbar-width: none; -webkit-overflow-scrolling: auto; overscroll-behavior: none; }
       .reader-scroll.paged::-webkit-scrollbar { display: none; }
-      /* 仿真翻页（v1.32 页角对角卷曲，参考 Zheng 视频）：
-         右下角起页，折线是对角线从右下向左上推进；当前页
-         剩余区、纸背区（镜像透反字）、下页露出区三层克隆，
-         clip-path 多边形裁剪 + transform 反射/阴影条，只动
-         合成层属性，不加 backdrop blur。稳定阅读模式不建
-         纸叶、直接切页。 */
+      /* 仿真翻页（v1.32 页角对角卷曲，v1.34 四角起页）：
+         右上/右下起下一页、左上/左下起上一页，折线从所抓
+         角落对角推进；当前页剩余区、纸背区（镜像透反字）、
+         下页露出区三层文字克隆，clip-path 多边形裁剪 +
+         transform 反射/阴影条，只动合成层属性，不加
+         backdrop blur。克隆层背景全透明，底图只在阅读器
+         根层固定不动（见 theme-antique），动画只动文字。
+         稳定阅读模式不建纸叶、直接切页。 */
       .reader-chrome-top, .reader-chrome-bottom { z-index: 20; }
       .flip-stage { position: absolute; left: 0; right: 0; z-index: 5; overflow: hidden; pointer-events: none; }
       .flip-under, .flip-front, .flip-backclip { position: absolute; inset: 0; overflow: hidden; }
@@ -1011,10 +1013,12 @@
       .ripple-ring { position: absolute; left: 0; top: 0; width: 480px; height: 480px; border-radius: 50%; pointer-events: none; transform-origin: 0 0; -webkit-transform-origin: 0 0; will-change: transform, opacity; opacity: 0; }
       .ripple-ring-echo { z-index: 3; }
       .ripple-ring-main { z-index: 4; }
-      /* 仿古主题背景图：挂在固定根层（不随滚动），正文区透明
-         透出；仿真翻页纸叶/底页同图对齐，纸背压暗一档。
-         双路径：artifact 内 assets/ 与 VPS 根目录 /antique-bg.webp
-         哪个存在用哪个，两处都在时同图叠放无碍。 */
+      /* 仿古主题背景图（v1.34 Zheng）：只挂阅读器固定根层，
+         不随滚动、也不进翻页/波纹克隆层——克隆层各自带图时
+         cover 尺寸与根层不同，山景在动画里错位像在动。
+         正文区与克隆层背景全透明透出固定底图，翻页只动
+         文字层。双路径：artifact 内 assets/ 与 VPS 根目录
+         /antique-bg.webp 哪个存在用哪个，同图叠放无碍。 */
       .reader-root.theme-antique {
         background-color: #f4ecdb;
         background-image: url(data:image/webp;base64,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), url(/antique-bg.webp);
@@ -1023,15 +1027,6 @@
         background-repeat: no-repeat, no-repeat;
       }
       .reader-root.theme-antique .reader-scroll { background: transparent !important; }
-      /* 底页同图；纸叶正面/纸背背景由 JS 内联整页对齐，
-         纸背同图随反射镜像并压暗，像透印。 */
-      .reader-root.theme-antique .flip-under {
-        background-color: #f4ecdb;
-        background-image: url(data:image/webp;base64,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), url(/antique-bg.webp);
-        background-size: cover, cover;
-        background-position: center right, center right;
-        background-repeat: no-repeat, no-repeat;
-      }
       .flip-spine { position: absolute; top: 0; bottom: 0; left: 0; width: 14px; pointer-events: none; background: linear-gradient(to right, rgba(0,0,0,0.16), rgba(0,0,0,0)); }
       /* 每章一个 layout/style containment：快速滑动时浏览器只需光栅化
          视口附近的章节块，不必把几章正文当一整块巨大图层反复重画，
@@ -1369,7 +1364,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.33 · 2026-12-13";
+      var APP_BUILD_LABEL = "X说 v1.34 · 2026-12-13";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -1565,7 +1560,7 @@
         { key: "scroll", label: "上下滚动", hint: "手指上下滑着看" },
         { key: "tap", label: "点击翻页", hint: "点正文左右两侧翻页，点中间呼出工具栏" },
         { key: "swipe", label: "左右滑动", hint: "横向滑动翻页，点正文两侧也能翻，点中间呼出工具栏" },
-        { key: "flip", label: "仿真翻页", hint: "左右滑动或点两侧，像翻纸书一样翻页，点中间呼出工具栏" },
+        { key: "flip", label: "仿真翻页", hint: "拖左右四角或左右滑动、点两侧翻页，像翻纸书一样，点中间呼出工具栏" },
         { key: "ripple", label: "波纹", hint: "点两侧或拖动，波纹从按下处扩散翻页，点中间呼出工具栏" },
       ];
       var APP_FONTS = [
@@ -12377,9 +12372,12 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
            文本（标题/段落块，通常 1–2 个节点），下一页在纸叶
            下方同样只克隆一页——DOM 始终当前页±1 页，不整章
            克隆。翻页是页角对角卷曲（见 flipPaintProgress，参考
-           Zheng 视频）：右下角起页、折线对角推进、纸背镜像
-           透反字、折线两侧柔和阴影，手指拖到哪折线到哪；
-           上一页同轨迹反向翻入。跟手拖动按手指位移算进度，松手过半（或
+           Zheng 视频）：四角都能起页（v1.34）——右上/右下起
+           下一页、左上/左下起上一页，中部左右滑按就近上下角，
+           折线从所抓角落对角推进、纸背镜像透反字、折线两侧
+           柔和阴影，页角跟手指位置走。克隆层背景透明、底图
+           固定在根层不动，动画期间藏真实正文防重影，只动
+           文字层。跟手拖动按手指位移算进度，松手过半（或
            快速甩动）完成、否则回弹。章末翻进下一章首屏、章首
            回上一章末屏（缓冲/缓存里有正文时纸叶下直接垫那一
            页，没有就翻完进章加载）。进度仍按章+页存：ratio 由
@@ -12528,27 +12526,32 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           holder.remove();
           return slice;
         }
-        /* 页角对角卷曲几何（v1.32，参考 Zheng 视频）：页角
-           C=(W,H) 在右下，P 是页角被手指带到的位置，折线是
-           C 与 P 的垂直平分线。当前页剩余区 = 页矩形在折线
-           背 C 一侧的部分；已翻起区 = 靠 C 一侧部分，沿折线
-           镜像即纸背（反字透印）；下页在两者都没盖住的页角
-           区露出。点按动画 P 沿二次贝塞尔从右下扫向左下外侧
-           (-W,H)，页角贴着下半屏走、折线保持陡对角从右下
-           向左上推进，与视频一致；上一页同轨迹反
-           向（纸叶从左侧翻入、页角落回右下）。拖动时 P 跟手
-           指：横向放大 1.7 倍补折线只走一半的几何，再带一
-           点自动上抬，纯横拖也有对角折线。三层克隆（下页/
-           正面/纸背）+ clip-path 多边形 + transform 反射，
-           阴影条只转 transform 对齐折线，不重绘渐变。 */
-        function flipCornerAt(p, dir) {
+        /* 页角对角卷曲几何（v1.32，v1.34 四角）：锚角
+           A=(W, top?0:H) 是纸叶所抓角的静止位置——下一页
+           抓右上/右下、上一页抓左上/左下（上一页纸叶翻入
+           后所抓角落在右上/右下，起翻时在左侧外 (-W,·)，
+           折线从左角对角推进）。P 是页角被手指带到的位置，
+           折线是 A 与 P 的垂直平分线。纸叶正面剩余区 = 页
+           矩形在折线背 A 一侧的部分；已翻起区 = 靠 A 一侧
+           部分，沿折线镜像即纸背（反字透印）；底页只在两者
+           都没盖住的露出区显示（按露出区裁剪，克隆层透明
+           透出固定底图）。点按动画 P 沿二次贝塞尔从锚角扫
+           向对侧外 (-W,·)，控制点向屏内拱，折线全程保持
+           陡对角；上一页同轨迹反向。拖动时 P 跟手指（双向
+           同规则）：横向放大补折线只走一半的几何，再带一
+           点向屏内的自动拱起，纯横拖也有对角折线。三层
+           文字克隆（底页/正面/纸背）+ clip-path 多边形 +
+           transform 反射，阴影条只转 transform 对齐折线。 */
+        function flipCornerAt(p, dir, top) {
           var W = scroll.clientWidth, H = scroll.clientHeight;
           var t = dir > 0 ? p : 1 - p, u = 1 - t;
-          /* v1.33 控制点再抬高（y 0.05H→-0.02H）：页角更早
-             离开底边，折线全程保持明显对角，不再近竖直。 */
+          var ay = top ? 0 : H;
+          /* 控制点向屏内拱（下角 y=-0.02H、上角镜像 1.02H）：
+             页角更早离开所抓边，折线全程明显对角不近竖直。 */
+          var cy = top ? 1.02 * H : -0.02 * H;
           return {
             x: u * u * W + 2 * u * t * (-0.08 * W) + t * t * (-W),
-            y: u * u * H + 2 * u * t * (-0.02 * H) + t * t * H,
+            y: u * u * ay + 2 * u * t * cy + t * t * ay,
           };
         }
         /* 多边形按折线半平面裁剪（Sutherland–Hodgman）：
@@ -12580,8 +12583,9 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           var st = flipState;
           var p = Math.min(Math.max(st.progress, 0), 1);
           var W = st.width, H = st.height;
-          var P = st.corner || flipCornerAt(p, st.dir);
-          var dx = W - P.x, dy = H - P.y;
+          var P = st.corner || flipCornerAt(p, st.dir, st.top);
+          var ay = st.top ? 0 : H;
+          var dx = W - P.x, dy = ay - P.y;
           var dist = Math.sqrt(dx * dx + dy * dy);
           if (dist < 2) {
             /* 页角未起：正面整页、纸背与阴影全收起 */
@@ -12589,6 +12593,8 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             st.front.style.webkitClipPath = st.front.style.clipPath;
             st.backClip.style.clipPath = "polygon(0 0,0 0,0 0)";
             st.backClip.style.webkitClipPath = st.backClip.style.clipPath;
+            st.under.style.clipPath = "polygon(0 0,0 0,0 0)";
+            st.under.style.webkitClipPath = st.under.style.clipPath;
             st.cast.style.opacity = "0";
             st.frontShade.style.opacity = "0";
             st.backShade.style.opacity = "0";
@@ -12625,7 +12631,62 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             back = flipClipHalf(back, la[0], la[1], lnx, lny,
               ((mx - la[0]) * lnx + (my - la[1]) * lny) >= 0);
           }
-          st.front.style.clipPath = flipPolyCss(remain);
+          /* 克隆透明后的三区划分（v1.34）：底页露出区就是
+             已翻起区（纸叶翻走后没盖住的角区）；纸背带在
+             折线正面一侧、盖住正面一条，正面须减去带区
+             防文字透过纸背重影——正面多边形 = 剩余区沿页
+             边的链 + 带边曲线（代替折线边）拼成，再裁回
+             页矩形。固定底图在三区之下全程透出不动。 */
+          st.under.style.clipPath = flipPolyCss(folded);
+          st.under.style.webkitClipPath = st.under.style.clipPath;
+          var frontPoly = remain;
+          var foldIdx = [];
+          remain.forEach(function (pt, i) {
+            if (Math.abs((pt[0] - mx) * nx + (pt[1] - my) * ny) < 0.75) foldIdx.push(i);
+          });
+          if (foldIdx.length === 2 && bandMax > 1) {
+            var chain1 = remain.slice(foldIdx[0], foldIdx[1] + 1);
+            var chain2 = remain.slice(foldIdx[1]).concat(remain.slice(0, foldIdx[0] + 1));
+            var rectChain = chain1.length >= chain2.length ? chain1 : chain2;
+            var fa = rectChain[0], fb = rectChain[rectChain.length - 1];
+            /* 正面边界优先沿纸背多边形的实际带边链走（折线
+               两端点之间背折线一侧的那条链）：纸背没盖满的
+               楔形区正面文字不消失、盖住处不重影，两区严
+               丝合缝。纸背链取不到（起页小三角等）才退回
+               理想带边曲线采样并向两端外延裁回。 */
+            var leadChain = null, backIdx = [];
+            back.forEach(function (pt, i) {
+              if (Math.abs((pt[0] - mx) * nx + (pt[1] - my) * ny) < 0.75) backIdx.push(i);
+            });
+            if (backIdx.length === 2) {
+              var bChain1 = back.slice(backIdx[0], backIdx[1] + 1);
+              var bChain2 = back.slice(backIdx[1]).concat(back.slice(0, backIdx[0] + 1));
+              leadChain = bChain1.length >= bChain2.length ? bChain1 : bChain2;
+              var dFirst = Math.pow(leadChain[0][0] - fb[0], 2) +
+                Math.pow(leadChain[0][1] - fb[1], 2);
+              var dLast = Math.pow(leadChain[leadChain.length - 1][0] - fb[0], 2) +
+                Math.pow(leadChain[leadChain.length - 1][1] - fb[1], 2);
+              if (dLast < dFirst) leadChain = leadChain.slice().reverse();
+            } else {
+              var sa = (fa[0] - mx) * fx + (fa[1] - my) * fy;
+              var sb = (fb[0] - mx) * fx + (fb[1] - my) * fy;
+              var ext = 0.3 * diag, samples = 40;
+              var sDir = sa >= sb ? 1 : -1;
+              leadChain = [];
+              for (var si = 0; si <= samples; si++) {
+                var ss = (sb - sDir * ext) +
+                  ((sa + sDir * ext) - (sb - sDir * ext)) * si / samples;
+                var sw = bandMax * Math.exp(-Math.pow(ss / (0.88 * H), 2));
+                leadChain.push([mx + fx * ss - nx * sw, my + fy * ss - ny * sw]);
+              }
+            }
+            frontPoly = rectChain.concat(leadChain);
+            frontPoly = flipClipHalf(frontPoly, 0, 0, 1, 0, true);
+            frontPoly = flipClipHalf(frontPoly, W, 0, -1, 0, true);
+            frontPoly = flipClipHalf(frontPoly, 0, 0, 0, 1, true);
+            frontPoly = flipClipHalf(frontPoly, 0, H, 0, -1, true);
+          }
+          st.front.style.clipPath = flipPolyCss(frontPoly);
           st.front.style.webkitClipPath = st.front.style.clipPath;
           st.backClip.style.clipPath = flipPolyCss(back);
           st.backClip.style.webkitClipPath = st.backClip.style.clipPath;
@@ -12670,23 +12731,27 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           if (flipState.dragAnimId) cancelAnimationFrame(flipState.dragAnimId);
           if (flipState.stage && flipState.stage.parentNode) flipState.stage.remove();
           flipState = null;
+          /* 动画期间藏起的真实正文恢复（与拆台同帧，无闪） */
+          scroll.style.visibility = "";
         }
         function cancelFlip() { flipTeardown(); }
         /* 建纸叶：dir>0 下一页（叶=当前页，底=目标页）；
            dir<0 上一页（叶=目标页翻入，底=当前页）。
            target: {offset} 章内页 / {chapter:idx, atEnd} 跨章。 */
-        function flipBegin(dir, target) {
+        function flipBegin(dir, target, top) {
           flipTeardown();
+          rippleTeardown();
           theme = READER_THEMES[settings.theme] || READER_THEMES.paper;
           var info = flipPageInfo();
           var W = scroll.clientWidth, H = scroll.clientHeight;
-          var stage = el('<div class="flip-stage" data-flip-dir="' + dir + '" data-flip-state="drag"></div>');
+          var stage = el('<div class="flip-stage" data-flip-dir="' + dir +
+            '" data-flip-corner="' + (top ? "top" : "bottom") + '" data-flip-state="drag"></div>');
           stage.style.top = scroll.offsetTop + "px";
           stage.style.height = H + "px";
-          stage.style.backgroundColor = theme.bg;
+          /* 克隆层背景全透明（v1.34）：底色/仿古底图只在
+             阅读器根层固定，动画只动文字，底图不再错位。 */
           stage.style.color = theme.text;
           var under = el('<div class="flip-under"></div>');
-          under.style.backgroundColor = theme.bg;
           var curSlice = flipCurrentSlice(info.offset);
           var targetSlice = target.chapter != null
             ? flipChapterSlice(target.chapter, target.atEnd)
@@ -12698,27 +12763,12 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           var leafSlice = dir > 0 ? curSlice : targetSlice;
           var underSlice = dir > 0 ? targetSlice : curSlice;
           if (underSlice) under.appendChild(underSlice);
-          function paperBg(node, darken) {
-            /* v1.33 纸背只压暗一丝（90%→94% 混黑）：纸背与
-               正面同纸，区别主要靠卷面光影渐变，不靠整面
-               发灰，灰一块正是显假的主因。 */
-            node.style.backgroundColor = darken
-              ? "color-mix(in srgb, " + theme.bg + " 94%, #000000)"
-              : theme.bg;
-            if (theme.img) {
-              node.style.backgroundImage =
-                "url(data:image/webp;base64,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),url(/antique-bg.webp)";
-              node.style.backgroundSize = "cover,cover";
-              node.style.backgroundPosition = "center right,center right";
-              node.style.backgroundRepeat = "no-repeat,no-repeat";
-              if (darken) node.style.filter = "brightness(0.965)";
-            }
-          }
+          /* 正面/纸背同样透明：纸感靠折线阴影条 + 纸背透印
+             反字，不靠整面填色（填色会盖住固定底图、翻完
+             底图再 pop 回来）。 */
           var front = el('<div class="flip-front"></div>');
-          paperBg(front, false);
           var backClip = el('<div class="flip-backclip"></div>');
           var backInner = el('<div class="flip-backinner"></div>');
-          paperBg(backInner, true);
           if (leafSlice) {
             var backSlice = leafSlice.cloneNode(true);
             /* v1.33 透印反字 0.18→0.07：真纸透印只是隐约
@@ -12744,13 +12794,16 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           stage.appendChild(el('<div class="flip-spine"></div>'));
           root.appendChild(stage);
           flipState = {
-            dir: dir, target: target, progress: 0, stage: stage,
-            front: front, backClip: backClip, backInner: backInner,
+            dir: dir, target: target, top: !!top, progress: 0, stage: stage,
+            under: under, front: front, backClip: backClip, backInner: backInner,
             cast: cast, frontShade: frontShade, backShade: backShade,
-            width: W, height: H, corner: flipCornerAt(0, dir),
+            width: W, height: H, corner: flipCornerAt(0, dir, top),
             animId: 0, dragging: false, dragTarget: null, dragAnimId: 0,
           };
           flipPaintProgress();
+          /* 真实正文藏起（与建台同帧）：克隆透明后不藏会
+             与底页/纸背文字重影；拆台时同帧恢复。 */
+          scroll.style.visibility = "hidden";
           if (window.__diagBeacon) window.__diagBeacon("flip-start-" + (dir > 0 ? "next" : "prev"));
           return flipState;
         }
@@ -12792,13 +12845,16 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
              尾/回弹，不直上直下。 */
           var cornerFrom = st.corner
             ? { x: st.corner.x, y: st.corner.y }
-            : flipCornerAt(from, st.dir);
-          var cornerTo = flipCornerAt(to, st.dir);
+            : flipCornerAt(from, st.dir, st.top);
+          var cornerTo = flipCornerAt(to, st.dir, st.top);
+          /* 弧线向屏内拱：下角向上拱、上角镜像向下拱 */
           var ctrl = (from < 0.001 || from > 0.999)
-            ? { x: -0.08 * W, y: -0.02 * H }
+            ? { x: -0.08 * W, y: st.top ? 1.02 * H : -0.02 * H }
             : {
                 x: (cornerFrom.x + cornerTo.x) / 2,
-                y: Math.min(cornerFrom.y, cornerTo.y) - (done ? 0.42 : 0.14) * H,
+                y: (st.top ? Math.max(cornerFrom.y, cornerTo.y)
+                           : Math.min(cornerFrom.y, cornerTo.y)) +
+                  (st.top ? 1 : -1) * (done ? 0.42 : 0.14) * H,
               };
           /* v1.33 缓动：完成用 smootherstep（起页慢、中段
              快、落页慢，两端速度都为零，纸落下不砸），时长
@@ -12840,7 +12896,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           if (dir < 0 && index > 0) return { chapter: index - 1, atEnd: true };
           return null;
         }
-        function flipTurn(dir) {
+        function flipTurn(dir, clientX, clientY) {
           if (bodyState !== "ok" || flipState) return;
           var target = flipTarget(dir);
           if (!target) return;
@@ -12849,7 +12905,14 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             commitPageTarget(dir, target);
             return;
           }
-          flipBegin(dir, target);
+          /* 点按/甩动按落点上下半屏选角（右上/左上起上
+             角、右下/左下起下角）；键盘无坐标默认下角。 */
+          var top = false;
+          if (clientY != null) {
+            var rr = scroll.getBoundingClientRect();
+            top = clientY - rr.top < rr.height / 2;
+          }
+          flipBegin(dir, target, top);
           flipAnimateTo(true);
         }
         /* ===== 波纹翻页（v1.32 Zheng）=====
@@ -12880,6 +12943,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           if (rippleState.animId) cancelAnimationFrame(rippleState.animId);
           if (rippleState.stage && rippleState.stage.parentNode) rippleState.stage.remove();
           rippleState = null;
+          scroll.style.visibility = "";
         }
         function cancelRipple() { rippleTeardown(); }
         function ripplePaint() {
@@ -12900,6 +12964,15 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             stop(0.16, r - f * 0.25) + ", " + stop(0, r) + ")";
           st.layer.style.maskImage = mask;
           st.layer.style.webkitMaskImage = mask;
+          /* 当前页层反向羽化（v1.34）：克隆透明后靠两层
+             文字在羽化带内交叉淡化，固定底图全程透出
+             不动；带内两层 alpha 之和≈1，不重影不露底。 */
+          var baseMask = "radial-gradient(circle at " + st.cx.toFixed(1) + "px " +
+            st.cy.toFixed(1) + "px, " + stop(0, 0) + ", " + stop(0, r - f) + ", " +
+            stop(0.16, r - f * 0.75) + ", " + stop(0.5, r - f * 0.5) + ", " +
+            stop(0.84, r - f * 0.25) + ", " + stop(1, r) + ")";
+          st.base.style.maskImage = baseMask;
+          st.base.style.webkitMaskImage = baseMask;
           st.progress = st.maxR > 0 ? Math.min(st.r / st.maxR, 1) : 0;
           /* 波峰环光影：起波渐显、扫满前淡出，不在目标页上
              留一圈硬环；余波环半径滞后、按余波%再打五五折
@@ -12929,20 +13002,17 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           if (cy == null) cy = H * 0.55;
           cx = Math.min(Math.max(cx, 0), W);
           cy = Math.min(Math.max(cy, 0), H);
-          /* stage 透明：圆外仍是当前页正文，只圆内换目标页 */
+          /* stage 与克隆层全透明（v1.34）：底图固定在根层
+             不动，圆内目标页文字、圆外当前页文字，两层在
+             羽化带交叉淡化；真实正文动画期间藏起防重影。 */
           var stage = el('<div class="flip-stage" data-ripple-dir="' + dir + '" data-ripple-state="drag"></div>');
           stage.style.top = scroll.offsetTop + "px";
           stage.style.height = H + "px";
           stage.style.color = theme.text;
+          var base = el('<div class="ripple-layer"></div>');
+          base.style.zIndex = "1";
+          base.appendChild(flipCurrentSlice(flipPageInfo().offset));
           var layer = el('<div class="ripple-layer"></div>');
-          layer.style.backgroundColor = theme.bg;
-          if (theme.img) {
-            layer.style.backgroundImage =
-              "url(data:image/webp;base64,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),url(/antique-bg.webp)";
-            layer.style.backgroundSize = "cover,cover";
-            layer.style.backgroundPosition = "center right,center right";
-            layer.style.backgroundRepeat = "no-repeat,no-repeat";
-          }
           var targetSlice = target.chapter != null
             ? flipChapterSlice(target.chapter, target.atEnd)
             : flipCurrentSlice(target.offset);
@@ -12970,6 +13040,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           var ring = el('<div class="ripple-ring ripple-ring-main"></div>');
           ring.style.background = grad;
           ring2.style.background = grad;
+          stage.appendChild(base);
           stage.appendChild(layer);
           stage.appendChild(ring2);
           stage.appendChild(ring);
@@ -12984,12 +13055,13 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             Math.sqrt(cx * cx + (H - cy) * (H - cy)),
             Math.sqrt((W - cx) * (W - cx) + (H - cy) * (H - cy))) + feather + 2;
           rippleState = {
-            dir: dir, target: target, stage: stage, layer: layer,
+            dir: dir, target: target, stage: stage, layer: layer, base: base,
             ring: ring, ring2: ring2, cx: cx, cy: cy, r: 0, maxR: maxR,
             crest: rs.crest, echo: rs.echo, light: rs.light, feather: feather,
             progress: 0, animId: 0, dragging: false,
           };
           ripplePaint();
+          scroll.style.visibility = "hidden";
           if (window.__diagBeacon) window.__diagBeacon("ripple-start-" + (dir > 0 ? "next" : "prev"));
           return rippleState;
         }
@@ -13042,7 +13114,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         }
         function turnPage(dir, clientX, clientY) {
           if (bodyState !== "ok") return;
-          if (pageMode() === "flip") { flipTurn(dir); return; }
+          if (pageMode() === "flip") { flipTurn(dir, clientX, clientY); return; }
           if (pageMode() === "ripple") {
             /* 波纹从点按位置扩散；键盘/无坐标时从左右中部起 */
             var rr = scroll.getBoundingClientRect();
@@ -13132,7 +13204,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             var cdy = touchStart.lastY - touchStart.y;
             if (Math.abs(cdx) > 24 && Math.abs(cdx) >= Math.abs(cdy)) {
               suppressClickUntil = Date.now() + 600;
-              turnPage(cdx < 0 ? 1 : -1);
+              turnPage(cdx < 0 ? 1 : -1, touchStart.lastX, touchStart.lastY);
             }
           }
           touchStart = null;
@@ -13222,12 +13294,19 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           var dx = clientX - flipDrag.x, dy = clientY - flipDrag.y;
           var width = Math.max(scroll.clientWidth, 1);
           if (!flipState && !flipDrag.reduced) {
-            if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+            /* 四角对角拖也要起页（v1.34）：从角落向屏内
+               拖 dx/dy 相当，旧的横向占优门槛会把对角拖
+               全挡掉；放宽到约 61° 内、横向过 10px 即起。 */
+            if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 0.55) return;
             var dir = dx < 0 ? 1 : -1;
             var target = flipTarget(dir);
             if (!target) { flipDrag.blocked = dir; return; }
             if (flipReduced()) { flipDrag.reduced = true; flipDrag.dir = dir; return; }
-            flipBegin(dir, target);
+            /* 按下在上半屏起上角、下半屏起下角：抓右上/
+               左上从上角翻，抓右下/左下从下角翻，中部
+               左右滑按就近上下角。 */
+            flipDrag.top = flipDrag.oy < scroll.clientHeight / 2;
+            flipBegin(dir, target, flipDrag.top);
             flipState.dragging = true;
             flipDrag.dir = dir;
           }
@@ -13243,31 +13322,31 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             flipTeardown();
             flipDrag.x = clientX; flipDrag.y = clientY; flipDrag.t = Date.now();
             if (ntarget) {
-              flipBegin(ndir, ntarget);
+              flipBegin(ndir, ntarget, flipDrag.top);
               flipState.dragging = true;
               flipDrag.dir = ndir;
             }
             return;
           }
           flipState.progress = Math.min(Math.max(Math.abs(dx) / width, 0), 1);
-          /* 页角跟手指：下一页页角从右下被带走（横向放大补
-             折线半程几何 + 自动上抬，横拖也有对角折线）；
-             上一页页角沿视频轨迹反向进入。v1.33 自动上抬
-             0.16H→0.36H：手指贴底边横拖时折线也保持明显
-             对角（真机反馈折线太竖）；横向放大 1.7→1.55，
-             页角略滞后手指像纸有阻力。 */
+          /* 页角跟手指（v1.34 双向同规则，上一页不再走
+             预设轨迹）：下一页页角从所抓右角被带走、上一
+             页页角从左侧外被带入，横向放大 1.55 补折线只
+             走一半的几何、页角略滞后手指像纸有阻力；纵向
+             跟手指 dy 再带向屏内的自动拱起 0.36H，手指贴
+             边横拖时折线也保持明显对角。 */
           var H = scroll.clientHeight;
-          var target;
-          if (flipState.dir > 0) {
-            target = {
-              x: Math.min(Math.max(width + dx * 1.55, -width), width),
-              y: Math.min(Math.max(
-                H + dy * 0.9 - Math.sin(Math.PI * flipState.progress) * 0.36 * H,
-                -0.25 * H), H),
-            };
-          } else {
-            target = flipCornerAt(flipState.progress, -1);
-          }
+          var ay = flipState.top ? 0 : H;
+          var target = {
+            x: Math.min(Math.max(
+              (flipState.dir > 0 ? width : -width) + dx * 1.55, -width), width),
+            y: Math.min(Math.max(
+              ay + dy * 0.9 +
+                (flipState.top ? 1 : -1) *
+                  Math.sin(Math.PI * flipState.progress) * 0.36 * H,
+              flipState.top ? 0 : -0.25 * H),
+              flipState.top ? 1.25 * H : H),
+          };
           /* 跟手阻尼（v1.33）：页角不硬贴手指，rAF 里向目
              标指数逼近（每帧走剩余距离 30%），快拖时纸叶
              微微拖后、停手自动追上，像真纸的惯性；松手时
@@ -13344,7 +13423,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           touchStart = null;
           if (pageMode() !== "scroll" && Math.abs(dx) > 24 && Math.abs(dx) >= Math.abs(dy)) {
             suppressClickUntil = Date.now() + 600;
-            turnPage(dx < 0 ? 1 : -1);
+            turnPage(dx < 0 ? 1 : -1, endX, e.changedTouches[0].clientY);
             return;
           }
           if (Math.abs(dx) < 16 && Math.abs(dy) < 16 && dt < 600) {
@@ -13378,7 +13457,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           mouseDrag = null;
           if (Math.abs(mdx) > 24 && Math.abs(mdx) >= Math.abs(mdy)) {
             suppressClickUntil = Date.now() + 600;
-            turnPage(mdx < 0 ? 1 : -1);
+            turnPage(mdx < 0 ? 1 : -1, e.clientX, e.clientY);
           }
         });
         scroll.addEventListener("pointercancel", function (e) {
