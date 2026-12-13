@@ -42,3 +42,7 @@ gh workflow run build-ipa.yml
    （免费 Apple ID 证书有效期 7 天，同一 Wi-Fi 下 AltStore 可自动续签）。
 4. 设置 → 通用 → VPN 与设备管理 → 信任该开发者证书。
 5. 打开「夏说」使用。App 加载的是线上地址，使用时 iPhone 需要能联网。
+# X说网页端备份
+
+web/ 为部署到 VPS 的完整网页代码（index.html + tabs.js + engine 等资产）与 nginx 配置。
+恢复：把 web/ 文件放到新服务器 /var/www/xiashuo/，按 nginx-xiashuo-proxy.conf 配 nginx，域名指过去即可。
