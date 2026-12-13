@@ -1364,7 +1364,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.34 · 2026-12-13";
+      var APP_BUILD_LABEL = "X说 v1.35 · 2026-12-13";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -8248,7 +8248,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
       }
       window.__tabsLoaded = false;
       function ensureTabs() {
-        return window.__loadSplitScript("tabs", "/tabs.js?v=f4b557899066", function () {
+        return window.__loadSplitScript("tabs", "/tabs.js?v=7eddfde98918", function () {
           return typeof renderShelf === "function" &&
             typeof renderDiscover === "function" &&
             typeof renderSourceManage === "function" &&
@@ -13821,7 +13821,13 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
              稳定模式下只等用户点「加载目录」；平时也等满 60 秒
              闲置且仍不在稳定模式，才后台补目录进完整阅读器。 */
           paintLoading(stableReaderActive() ? "已显示缓存正文（稳定阅读模式）" : "已显示缓存正文，目录稍后加载");
-          if (!stableReaderActive()) {
+          if (!stableReaderActive() && route.fromShelf) {
+            /* 书架点书直进正文（v1.35）：用户主动点开的，不等
+               60 秒闲置，立刻后台补目录进完整阅读器；缓存正文
+               先停在屏上，补好无缝切换。启动恢复（无 fromShelf）
+               仍走下面的闲置等待，防重载循环。 */
+            void load(false);
+          } else if (!stableReaderActive()) {
             window.setTimeout(function () {
               if (root.isConnected && !stableReaderActive() && document.visibilityState !== "hidden") void load(false);
             }, 60000);

@@ -200,8 +200,37 @@
         input.click();
       }
 
+      function shelfBookRef(book) {
+        return { sourceId: book.sourceId, name: book.name, author: book.author, coverUrl: book.coverUrl, bookUrl: book.bookUrl, kind: book.kind, lastChapter: book.lastChapter, intro: book.intro, wordCount: book.wordCount, source: book.source, sing: book.sing, tab: book.tab, book_id: book.book_id };
+      }
+      /* 长按弹层「详情」走这里进详情/目录页。 */
       function openShelfBook(book) {
-        navigate({ name: "book", ref: { sourceId: book.sourceId, name: book.name, author: book.author, coverUrl: book.coverUrl, bookUrl: book.bookUrl, kind: book.kind, lastChapter: book.lastChapter, intro: book.intro, wordCount: book.wordCount, source: book.source, sing: book.sing, tab: book.tab, book_id: book.book_id } });
+        navigate({ name: "book", ref: shelfBookRef(book) });
+      }
+      /* 书架点书直接进正文（2026-12-13 Zheng v1.35）：落到上次
+         进度章，没读过从第一章，不经详情/目录页。目录缓存还在
+         就直接进阅读器；缓存不在（只存最近一本）走 readerRestore
+         后台补目录、补好无缝进同一章，等待期是阅读主题的加载
+         画面而不是详情页。详情仍可长按弹层「详情」进。 */
+      function openShelfBookToReader(book) {
+        if (!book.bookUrl) { openShelfBook(book); return; }
+        var ref = shelfBookRef(book);
+        var progress = app.state.progress[book.key];
+        var index = (progress && typeof progress.chapterIndex === "number" && progress.chapterIndex > 0)
+          ? Math.floor(progress.chapterIndex) : 0;
+        var cache = (typeof readDetailCacheFor === "function") ? readDetailCacheFor(book.key) : null;
+        if (cache && Array.isArray(cache.chapters) && cache.chapters.length) {
+          var info = Object.assign({}, cache.info || {});
+          if (!info.name) info.name = book.name;
+          if (!info.author) info.author = book.author;
+          if (!info.tocUrl && book.tocUrl) info.tocUrl = book.tocUrl;
+          openReader(ref, info, cache.chapters,
+            Math.min(index, cache.chapters.length - 1));
+          return;
+        }
+        navigate({ name: "readerRestore", ref: ref,
+          info: { name: book.name, author: book.author, tocUrl: book.tocUrl },
+          index: index, fromShelf: true });
       }
       /* 删书只改数据并落盘；进度不删，重新加入书架还能接着读。 */
       function removeShelfBook(key) {
@@ -876,7 +905,7 @@
               : "") + "</div>");
           cell.querySelector("." + btnClass).addEventListener("click", function () {
             if (editing) return;
-            openShelfBook(book);
+            openShelfBookToReader(book);
           });
           var badge = cell.querySelector(".shelf-del-badge");
           if (badge) {
@@ -1012,7 +1041,7 @@
               esc(progress ? ("读到 " + (progress.chapterName || ("第 " + (progress.chapterIndex + 1) + " 章")) + " · " + agoText(progress.updatedAt)) : (book.lastChapter || "尚未开始阅读")) +
               "</span></span></button>"
           );
-          row.addEventListener("click", function () { openShelfBook(book); });
+          row.addEventListener("click", function () { openShelfBookToReader(book); });
           rowWrap.classList.add("lp-target");
           attachLongPress(rowWrap, function () {
             openBookSheet(book, function () { show(); });
