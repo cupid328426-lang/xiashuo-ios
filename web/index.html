@@ -974,33 +974,36 @@
          整页动画与合成器惯性打架，表现为点按/横滑翻不动。 */
       .reader-scroll.paged { touch-action: none; scrollbar-width: none; -webkit-overflow-scrolling: auto; overscroll-behavior: none; }
       .reader-scroll.paged::-webkit-scrollbar { display: none; }
-      /* 仿真翻页（v1.31 分段卷曲）：纸叶切成 12 条竖向切片，
-         切片首尾铰链嵌套（preserve-3d），每条按卷曲面切线角
-         增量 rotateY，整页像真书一样一点点卷过去，而不是整
-         张硬板绕书脊转。只用 transform/opacity 合成层动画，
-         不加 backdrop blur；每条正反两面 backface-visibility
-         切换，背面是略暗纸背 + 透出的反字，逐条阴影/高光按
-         切线角算，卷曲前沿在底页上投移动的落影。稳定阅读
-         模式不建纸叶、直接切页。 */
+      /* 仿真翻页（v1.32 页角对角卷曲，参考 Zheng 视频）：
+         右下角起页，折线是对角线从右下向左上推进；当前页
+         剩余区、纸背区（镜像透反字）、下页露出区三层克隆，
+         clip-path 多边形裁剪 + transform 反射/阴影条，只动
+         合成层属性，不加 backdrop blur。稳定阅读模式不建
+         纸叶、直接切页。 */
       .reader-chrome-top, .reader-chrome-bottom { z-index: 20; }
-      .flip-stage { position: absolute; left: 0; right: 0; z-index: 5; overflow: hidden; pointer-events: none; perspective: 1600px; -webkit-perspective: 1600px; }
-      .flip-under, .flip-leaf { position: absolute; inset: 0; }
-      .flip-under { z-index: 1; overflow: hidden; }
-      .flip-leaf { z-index: 2; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; }
-      /* 切片本身不能 overflow:hidden（会压平 preserve-3d），
-         裁剪交给正反面；面右延 1px 盖住铰链缝，防卷曲时
-         铰链处露底页亮线。 */
-      .flip-strip { position: absolute; top: 0; bottom: 0; transform-origin: 0 50%; -webkit-transform-origin: 0 50%; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; will-change: transform; }
-      .flip-strip-face { position: absolute; top: 0; bottom: 0; left: 0; right: -1px; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-      .flip-strip-back { transform: rotateY(180deg); -webkit-transform: rotateY(180deg); }
-      .flip-strip-inner { position: absolute; top: 0; height: 100%; overflow: hidden; }
+      .flip-stage { position: absolute; left: 0; right: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+      .flip-under, .flip-front, .flip-backclip { position: absolute; inset: 0; overflow: hidden; }
+      .flip-under { z-index: 1; }
+      .flip-front { z-index: 3; will-change: clip-path; }
+      .flip-backclip { z-index: 5; will-change: clip-path; }
+      .flip-backinner { position: absolute; inset: 0; transform-origin: 0 0; -webkit-transform-origin: 0 0; will-change: transform; }
       .flip-slice { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-      .flip-strip-shade, .flip-strip-gloss { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
-      .flip-strip-shade { background: #000; }
-      .flip-strip-gloss { background: linear-gradient(to right, rgba(255,255,255,0), rgba(255,255,255,0.85), rgba(255,255,255,0)); }
-      /* 卷起部分投在底页上的落影：右缘最深（贴卷曲前沿），
-         向左渐隐，位置随前沿移动。 */
-      .flip-cast { position: absolute; top: 0; bottom: 0; left: 0; pointer-events: none; opacity: 0; background: linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,0.10) 55%, rgba(0,0,0,0.30)); will-change: transform, opacity; }
+      /* 折线阴影条：静态渐变，JS 只转/移 transform 对齐折线。
+         cast 投在露出下页上（折线靠页角一侧），frontshade 贴纸背带边、是
+         卷起纸叶投在当前页上的影，backshade 是纸背近折线暗、
+         中段高光、近页边再压暗的卷面光影。 */
+      .flip-shade { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; -webkit-transform-origin: 0 0; will-change: transform, opacity; opacity: 0; }
+      .flip-cast { z-index: 2; background: linear-gradient(to bottom, rgba(43,32,18,0.34), rgba(43,32,18,0.16) 34px, rgba(43,32,18,0) 96px); }
+      .flip-frontshade { z-index: 4; background: linear-gradient(to bottom, rgba(43,32,18,0.30), rgba(43,32,18,0.10) 30px, rgba(43,32,18,0) 84px); }
+      .flip-backshade { background: linear-gradient(to bottom, rgba(43,32,18,0.34), rgba(43,32,18,0.12) 26px, rgba(255,255,255,0.16) 62px, rgba(255,255,255,0.02) 105px, rgba(43,32,18,0.14) 150px, rgba(43,32,18,0.20) 230px); }
+      /* 波纹翻页（v1.32 Zheng）：目标页克隆层 clip-path 圆形
+         从按下处扩散，圆内文字全程清晰不变形；波峰环是径向
+         渐变圆环（高光+阴影）同心扩散，余波第二圈延迟衰减。
+         只加 1 层克隆 + 2 个渐变环，transform/clip-path 合成。 */
+      .ripple-layer { position: absolute; inset: 0; overflow: hidden; z-index: 2; will-change: clip-path; }
+      .ripple-ring { position: absolute; left: 0; top: 0; width: 240px; height: 240px; border-radius: 50%; pointer-events: none; transform-origin: 0 0; -webkit-transform-origin: 0 0; will-change: transform, opacity; opacity: 0; }
+      .ripple-ring-echo { z-index: 3; }
+      .ripple-ring-main { z-index: 4; }
       /* 仿古主题背景图：挂在固定根层（不随滚动），正文区透明
          透出；仿真翻页纸叶/底页同图对齐，纸背压暗一档。
          双路径：artifact 内 assets/ 与 VPS 根目录 /antique-bg.webp
@@ -1013,8 +1016,8 @@
         background-repeat: no-repeat, no-repeat;
       }
       .reader-root.theme-antique .reader-scroll { background: transparent !important; }
-      /* 底页同图；纸叶切片的背景挂在整页宽的内层上（JS 内联，
-         每条只露自己那一竖条），纸背同图镜像+压暗，像透印。 */
+      /* 底页同图；纸叶正面/纸背背景由 JS 内联整页对齐，
+         纸背同图随反射镜像并压暗，像透印。 */
       .reader-root.theme-antique .flip-under {
         background-color: #f4ecdb;
         background-image: url(data:image/webp;base64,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), url(/antique-bg.webp);
@@ -1359,7 +1362,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.31 · 2026-12-13";
+      var APP_BUILD_LABEL = "X说 v1.32 · 2026-12-13";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -1387,7 +1390,7 @@
         return out;
       }
       function defaultState() {
-        return { sources: [], states: {}, shelf: [], progress: {}, history: [], settings: { fontSize: 19, lineHeight: 1.9, theme: "paper", pageMode: "scroll", appFont: "system", fontWeight: 400, fwSlider: true, shelfStyle: "list", paraReview: false } };
+        return { sources: [], states: {}, shelf: [], progress: {}, history: [], settings: { fontSize: 19, lineHeight: 1.9, theme: "paper", pageMode: "scroll", rippleDur: 0.7, rippleCrest: 55, rippleEcho: 35, rippleLight: 60, appFont: "system", fontWeight: 400, fwSlider: true, shelfStyle: "list", paraReview: false } };
       }
       /* 书源单独存一份（novelreader.sources.v1），主存档只存
          书架/进度/设置/书源状态。以前每次 save() 都把整份状态
@@ -1556,6 +1559,7 @@
         { key: "tap", label: "点击翻页", hint: "点正文左右两侧翻页，点中间呼出工具栏" },
         { key: "swipe", label: "左右滑动", hint: "横向滑动翻页，点正文两侧也能翻，点中间呼出工具栏" },
         { key: "flip", label: "仿真翻页", hint: "左右滑动或点两侧，像翻纸书一样翻页，点中间呼出工具栏" },
+        { key: "ripple", label: "波纹", hint: "点两侧或拖动，波纹从按下处扩散翻页，点中间呼出工具栏" },
       ];
       var APP_FONTS = [
         { key: "system", label: "系统默认", stack: "", web: [] },
@@ -9337,7 +9341,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         function saveProgress(idx, name, ratio) {
           var now = Date.now();
           app.state.progress[key] = { chapterIndex: idx, chapterName: name, scrollRatio: ratio, updatedAt: now, totalChapters: chapters.length,
-            page: (typeof pageMode === "function" && pageMode() === "flip" && idx === index && typeof flipPageInfo === "function")
+            page: (typeof pageMode === "function" && pagedFlipMode() && idx === index && typeof flipPageInfo === "function")
               ? flipPageInfo().page : (app.state.progress[key] && app.state.progress[key].chapterIndex === idx ? app.state.progress[key].page : undefined) };
           progressDirty = true;
           /* 轻量位置存档（几十字节）慢速滚动时节流写，重载恢复
@@ -9392,6 +9396,16 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           '<div class="rs-row"><span class="rs-label">翻页</span>' +
           PAGE_MODES.map(function (m) {
             return '<button type="button" class="rs-btn rs-flex" data-set="pm-' + m.key + '">' + m.label + "</button>";
+          }).join("") + "</div>" +
+          /* 波纹设置（v1.32 Zheng）：选波纹时显示四滑杆，
+             时长/波峰宽度/余波/光影强度，持久化在 settings。 */
+          '<div class="rs-ripple" data-role="ripple-settings" style="display:none">' +
+          [["rippleDur", "波纹时长", 0.3, 1.5, 0.05], ["rippleCrest", "波峰宽度", 20, 110, 1],
+           ["rippleEcho", "余波", 0, 100, 1], ["rippleLight", "光影强度", 0, 100, 1]].map(function (r) {
+            return '<div class="rs-row"><span class="rs-label">' + r[1] + "</span>" +
+              '<input type="range" class="rs-slider" data-ripple="' + r[0] + '" min="' + r[2] +
+              '" max="' + r[3] + '" step="' + r[4] + '" aria-label="' + r[1] + '">' +
+              '<span class="rs-fw-val" data-ripple-val="' + r[0] + '"></span></div>';
           }).join("") + "</div>" +
           '<div class="rs-row"><span class="rs-label">正文字体</span>' +
           APP_FONTS.map(function (f) {
@@ -9455,8 +9469,9 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             if (s.indexOf("pm-") === 0) {
               applyPageMode();
               /* 选好翻页方式就收起设置面板，马上能点按/滑动正文试翻页，
-                 不用再自己关面板猜有没有生效。 */
-              showSettings = false;
+                 不用再自己关面板猜有没有生效。选波纹例外：保持面板
+                 打开，波纹四滑杆就在翻页行下面可调。 */
+              showSettings = settings.pageMode !== "ripple";
               saveReaderUi();
               var mode = PAGE_MODES.filter(function (m) { return m.key === settings.pageMode; })[0];
               if (mode) notify("翻页方式已切换为「" + mode.label + "」：" + mode.hint);
@@ -9497,6 +9512,41 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           save();
           applyBodyStyle();
         });
+        /* 波纹四滑杆：滑动改内存设置 + 原地刷数值/轨道填充，
+           saveSoon 合并落盘、松手 change 再 save() 一次，
+           与字重滑杆同规则。面板显隐由 paintChrome 按当前
+           翻页方式切。 */
+        var rippleBox = chromeBottom.querySelector('[data-role="ripple-settings"]');
+        var rippleSliders = chromeBottom.querySelectorAll("[data-ripple]");
+        function rippleValText(key, v) {
+          return key === "rippleDur" ? Number(v).toFixed(2) + "秒"
+            : key === "rippleCrest" ? Math.round(v) + "pt"
+            : Math.round(v) + "%";
+        }
+        function paintRippleSliders() {
+          rippleBox.style.display = settings.pageMode === "ripple" ? "" : "none";
+          var rs = rippleSettings();
+          var vals = { rippleDur: rs.dur, rippleCrest: rs.crest, rippleEcho: rs.echo, rippleLight: rs.light };
+          rippleSliders.forEach(function (sl) {
+            var k = sl.getAttribute("data-ripple"), v = vals[k];
+            if (document.activeElement !== sl) sl.value = v;
+            sl.style.setProperty("--fw-pct",
+              ((v - Number(sl.min)) / (Number(sl.max) - Number(sl.min)) * 100) + "%");
+            var val = chromeBottom.querySelector('[data-ripple-val="' + k + '"]');
+            if (val) val.textContent = rippleValText(k, v);
+          });
+        }
+        rippleSliders.forEach(function (sl) {
+          sl.addEventListener("input", function () {
+            var patch = {};
+            patch[sl.getAttribute("data-ripple")] = Number(sl.value);
+            settings = Object.assign({}, settings, patch);
+            app.state.settings = settings;
+            paintRippleSliders();
+            saveSoon();
+          });
+          sl.addEventListener("change", function () { save(); });
+        });
         function applyBodyStyle() {
           /* 连续阅读时屏上可能同时有好几章，字号/行距/字重对
              每一章一起生效，只原地改样式、不重建正文。 */
@@ -9521,11 +9571,11 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           /* 字号/行距/字重改变后正文高度变了，分页目标位置重新
              对齐当前滚动位置，免得下一次翻页跳错页。 */
           pageTarget = scroll.scrollTop;
-          if (pageMode() === "flip") {
+          if (pagedFlipMode()) {
             var flipRatioBefore = scroll.scrollHeight > scroll.clientHeight
               ? scroll.scrollTop / (scroll.scrollHeight - scroll.clientHeight) : 0;
             requestAnimationFrame(function () {
-              if (!root.isConnected || pageMode() !== "flip") return;
+              if (!root.isConnected || !pagedFlipMode()) return;
               var m = Math.max(scroll.scrollHeight - scroll.clientHeight, 0);
               scroll.scrollTop = flipRatioBefore * m;
               flipOffsetsCache = null;
@@ -9568,6 +9618,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           readerNav.style.borderColor = theme.dim;
           fsNum.textContent = settings.fontSize;
           paintFwSlider();
+          paintRippleSliders();
           rsLabels.forEach(function (n) { n.style.color = theme.dim; });
           setBtns.forEach(function (b) {
             var s = b.getAttribute("data-set");
@@ -9831,11 +9882,11 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         function onReaderResize() {
           if (!root.isConnected) { window.removeEventListener("resize", onReaderResize); return; }
           invalidateGeom();
-          if (typeof pageMode === "function" && pageMode() === "flip" &&
+          if (typeof pageMode === "function" && pagedFlipMode() &&
               typeof flipSnap === "function") {
             window.clearTimeout(onReaderResize._t);
             onReaderResize._t = window.setTimeout(function () {
-              if (root.isConnected && pageMode() === "flip") { flipOffsetsCache = null; flipSnap(); }
+              if (root.isConnected && pagedFlipMode()) { flipOffsetsCache = null; flipSnap(); }
             }, 180);
           }
         }
@@ -10428,8 +10479,8 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
              applyPageMode 之后发生，不同步的话第一次点按按
              旧 pageTarget 算、跳回章首附近。 */
           if (typeof pageMode === "function" && pageMode() !== "scroll") pageTarget = scroll.scrollTop;
-          /* 仿真翻页恢复/进章落点对齐页边界（章+页恢复） */
-          if (typeof pageMode === "function" && pageMode() === "flip" &&
+          /* 仿真/波纹恢复/进章落点对齐页边界（章+页恢复） */
+          if (typeof pageMode === "function" && pagedFlipMode() &&
               typeof flipSnap === "function" && bodyState === "ok") flipSnap();
           invalidateGeom();
           ensureGeom();
@@ -12231,9 +12282,12 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         var pendingEnd = false;
         var pageTarget = null;
         var pageAnimId = 0;
-        function pageMode() { return settings.pageMode === "tap" || settings.pageMode === "swipe" || settings.pageMode === "flip" ? settings.pageMode : "scroll"; }
+        function pageMode() { return settings.pageMode === "tap" || settings.pageMode === "swipe" || settings.pageMode === "flip" || settings.pageMode === "ripple" ? settings.pageMode : "scroll"; }
+        /* 整屏分页的两种翻页（仿真/波纹）共用分页偏移、页边界
+           对齐与章+页进度；凡是「对齐页边界」的地方都认这两种。 */
+        function pagedFlipMode() { var m = pageMode(); return m === "flip" || m === "ripple"; }
         function cancelPageAnim() { if (pageAnimId) { cancelAnimationFrame(pageAnimId); pageAnimId = 0; } }
-        function resetPaging() { cancelPageAnim(); pageTarget = null; if (typeof cancelFlip === "function") cancelFlip(); }
+        function resetPaging() { cancelPageAnim(); pageTarget = null; if (typeof cancelFlip === "function") cancelFlip(); if (typeof cancelRipple === "function") cancelRipple(); }
         function applyPageMode() {
           var paged = pageMode() !== "scroll";
           scroll.classList.toggle("paged", paged);
@@ -12273,7 +12327,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             }
           }
           pageTarget = scroll.scrollTop;
-          if (pageMode() === "flip") flipSnap();
+          if (pagedFlipMode()) flipSnap();
           prefetchNext();
         }
         /* 整页翻动手动动画 scrollTop，不用 scrollTo({behavior:"smooth"})：
@@ -12315,10 +12369,10 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
            不切半行、不重复行），纸叶只克隆当前页相交的那几块
            文本（标题/段落块，通常 1–2 个节点），下一页在纸叶
            下方同样只克隆一页——DOM 始终当前页±1 页，不整章
-           克隆。翻页是分段卷曲（见 flipPaintProgress）：纸叶
-           切 12 条铰链嵌套，卷曲前沿跟手指、已卷部分弯成卷
-           面、背面略暗透反字、落影随前沿移动；上一页
-           反向翻入。跟手拖动按手指位移算进度，松手过半（或
+           克隆。翻页是页角对角卷曲（见 flipPaintProgress，参考
+           Zheng 视频）：右下角起页、折线对角推进、纸背镜像
+           透反字、折线两侧柔和阴影，手指拖到哪折线到哪；
+           上一页同轨迹反向翻入。跟手拖动按手指位移算进度，松手过半（或
            快速甩动）完成、否则回弹。章末翻进下一章首屏、章首
            回上一章末屏（缓冲/缓存里有正文时纸叶下直接垫那一
            页，没有就翻完进章加载）。进度仍按章+页存：ratio 由
@@ -12377,7 +12431,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           return { page: page, pages: list.length, offset: list[page], list: list };
         }
         function flipSnap() {
-          if (pageMode() !== "flip" || bodyState !== "ok") return;
+          if (!pagedFlipMode() || bodyState !== "ok") return;
           var info = flipPageInfo();
           scroll.scrollTop = info.offset;
           lastScrollTopSeen = scroll.scrollTop;
@@ -12467,54 +12521,131 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           holder.remove();
           return slice;
         }
-        /* 分段卷曲几何（v1.31）：把纸面看成一条柔性带，材料
-           坐标 s 从书脊(0)到页边(W)。卷曲区 [a, a+c] 内切线角
-           θ(s) 用 smoothstep 从 0 平滑升到 180°：a 左边纸面平
-           贴底页，a+c 右边已翻过去平贴（露出纸背），中间弯成
-           圆筒状卷面。卷曲区中心 a+c/2 = W(1-q) 跟手指走
-           （q 为卷过去的进度），页边因此以两倍速扫过——和真
-           书/折纸的几何一致。c 两端收窄：刚起卷和将落平时卷
-           面小，中间最宽（0.42W），起落都贴平不翘边。每条切
-           片的铰链角 = 相邻切片切线角之差，嵌套 transform 自
-           然积分出卷面形状；逐条阴影随 sinθ 加深（侧对光源
-           最暗），高光峰值在 θ≈50°/130° 的迎光坡面。 */
+        /* 页角对角卷曲几何（v1.32，参考 Zheng 视频）：页角
+           C=(W,H) 在右下，P 是页角被手指带到的位置，折线是
+           C 与 P 的垂直平分线。当前页剩余区 = 页矩形在折线
+           背 C 一侧的部分；已翻起区 = 靠 C 一侧部分，沿折线
+           镜像即纸背（反字透印）；下页在两者都没盖住的页角
+           区露出。点按动画 P 沿二次贝塞尔从右下扫向左下外侧
+           (-W,H)，页角贴着下半屏走、折线保持陡对角从右下
+           向左上推进，与视频一致；上一页同轨迹反
+           向（纸叶从左侧翻入、页角落回右下）。拖动时 P 跟手
+           指：横向放大 1.7 倍补折线只走一半的几何，再带一
+           点自动上抬，纯横拖也有对角折线。三层克隆（下页/
+           正面/纸背）+ clip-path 多边形 + transform 反射，
+           阴影条只转 transform 对齐折线，不重绘渐变。 */
+        function flipCornerAt(p, dir) {
+          var W = scroll.clientWidth, H = scroll.clientHeight;
+          var t = dir > 0 ? p : 1 - p, u = 1 - t;
+          return {
+            x: u * u * W + 2 * u * t * (-0.15 * W) + t * t * (-W),
+            y: u * u * H + 2 * u * t * (0.05 * H) + t * t * H,
+          };
+        }
+        /* 多边形按折线半平面裁剪（Sutherland–Hodgman）：
+           keepPositive 留靠页角 C 一侧（已翻起区），否则留
+           当前页剩余区。 */
+        function flipClipHalf(poly, mx, my, nx, ny, keepPositive) {
+          var out = [];
+          for (var i = 0; i < poly.length; i++) {
+            var a = poly[i], b = poly[(i + 1) % poly.length];
+            var da = (a[0] - mx) * nx + (a[1] - my) * ny;
+            var db = (b[0] - mx) * nx + (b[1] - my) * ny;
+            if (!keepPositive) { da = -da; db = -db; }
+            if (da >= 0) out.push(a);
+            if ((da >= 0) !== (db >= 0)) {
+              var t = da / (da - db);
+              out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+            }
+          }
+          return out;
+        }
+        function flipPolyCss(poly) {
+          if (!poly || poly.length < 3) return "polygon(0 0,0 0,0 0)";
+          return "polygon(" + poly.map(function (pt) {
+            return pt[0].toFixed(1) + "px " + pt[1].toFixed(1) + "px";
+          }).join(",") + ")";
+        }
         function flipPaintProgress() {
-          if (!flipState || !flipState.strips) return;
-          var p = Math.min(Math.max(flipState.progress, 0), 1);
-          var q = flipState.dir > 0 ? p : 1 - p;
-          var W = flipState.width, strips = flipState.strips, N = strips.length;
-          var sw = W / N;
-          var c = W * 0.42 * Math.pow(Math.sin(Math.PI * q), 0.8);
-          var a = W * (1 - q) - c / 2;
-          function theta(s) {
-            if (c < 1) return s < a ? 0 : Math.PI;
-            var t = (s - a) / c;
-            t = t < 0 ? 0 : t > 1 ? 1 : t;
-            return Math.PI * t * t * (3 - 2 * t);
+          if (!flipState || !flipState.front) return;
+          var st = flipState;
+          var p = Math.min(Math.max(st.progress, 0), 1);
+          var W = st.width, H = st.height;
+          var P = st.corner || flipCornerAt(p, st.dir);
+          var dx = W - P.x, dy = H - P.y;
+          var dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < 2) {
+            /* 页角未起：正面整页、纸背与阴影全收起 */
+            st.front.style.clipPath = "polygon(0 0," + W + "px 0," + W + "px " + H + "px,0 " + H + "px)";
+            st.front.style.webkitClipPath = st.front.style.clipPath;
+            st.backClip.style.clipPath = "polygon(0 0,0 0,0 0)";
+            st.backClip.style.webkitClipPath = st.backClip.style.clipPath;
+            st.cast.style.opacity = "0";
+            st.frontShade.style.opacity = "0";
+            st.backShade.style.opacity = "0";
+            st.stage.setAttribute("data-flip-progress", p.toFixed(3));
+            return;
           }
-          var prev = 0;
-          for (var i = 0; i < N; i++) {
-            var th = theta((i + 0.5) * sw);
-            var delta = -(th - prev) * 180 / Math.PI;
-            prev = th;
-            var st = strips[i];
-            st.el.style.transform = "rotateY(" + delta.toFixed(2) + "deg)";
-            var deg = th * 180 / Math.PI;
-            var dark = 0.30 * Math.pow(Math.sin(th), 1.5);
-            st.frontShade.style.opacity = dark.toFixed(3);
-            st.backShade.style.opacity = (0.05 + dark).toFixed(3);
-            st.frontGloss.style.opacity =
-              (0.16 * Math.exp(-Math.pow((deg - 50) / 26, 2))).toFixed(3);
-            st.backGloss.style.opacity =
-              (0.13 * Math.exp(-Math.pow((deg - 130) / 26, 2))).toFixed(3);
+          var nx = dx / dist, ny = dy / dist;
+          var mx = (W + P.x) / 2, my = (H + P.y) / 2;
+          var rect = [[0, 0], [W, 0], [W, H], [0, H]];
+          var remain = flipClipHalf(rect, mx, my, nx, ny, false);
+          var folded = flipClipHalf(rect, mx, my, nx, ny, true);
+          var back = folded.map(function (pt) {
+            var d = (pt[0] - mx) * nx + (pt[1] - my) * ny;
+            return [pt[0] - 2 * d * nx, pt[1] - 2 * d * ny];
+          });
+          /* 纸背只露折线旁一条卷面带（视频里纸背是斜带、
+             不是整半页镜像）：带宽在折线中点最宽、向两端
+             高斯收窄成尖，带边因此微弯。用带边折线逐段
+             半平面裁剪纸背多边形。 */
+          var fx = -ny, fy = nx;
+          var diag = Math.sqrt(W * W + H * H);
+          var bandMax = 0.34 * W * Math.min(1, dist / (0.45 * W));
+          var lead = [];
+          for (var li = 0; li <= 12; li++) {
+            var ls = -0.75 * diag + 1.5 * diag * li / 12;
+            var lw = bandMax * Math.exp(-Math.pow(ls / (0.62 * H), 2));
+            lead.push([mx + fx * ls - nx * lw, my + fy * ls - ny * lw]);
           }
-          /* 落影右缘贴卷曲前沿偏内，随前沿左移；起卷/落平淡出 */
-          var castW = flipState.castWidth;
-          flipState.cast.style.transform =
-            "translateX(" + (a + c * 0.3 - castW).toFixed(1) + "px)";
-          flipState.cast.style.opacity =
-            (0.9 * Math.pow(Math.sin(Math.PI * q), 0.7)).toFixed(3);
-          flipState.stage.setAttribute("data-flip-progress", p.toFixed(3));
+          for (var lj = 0; lj < 12; lj++) {
+            var la = lead[lj], lb = lead[lj + 1];
+            var lnx = -(lb[1] - la[1]), lny = lb[0] - la[0];
+            back = flipClipHalf(back, la[0], la[1], lnx, lny,
+              ((mx - la[0]) * lnx + (my - la[1]) * lny) >= 0);
+          }
+          st.front.style.clipPath = flipPolyCss(remain);
+          st.front.style.webkitClipPath = st.front.style.clipPath;
+          st.backClip.style.clipPath = flipPolyCss(back);
+          st.backClip.style.webkitClipPath = st.backClip.style.clipPath;
+          /* 纸背内容沿折线反射：镜像反字透印，位置与纸背区
+             严丝合缝（反射矩阵，transform-origin 0 0）。 */
+          var mdn = mx * nx + my * ny;
+          st.backInner.style.transform = "matrix(" +
+            (1 - 2 * nx * nx).toFixed(5) + "," + (-2 * nx * ny).toFixed(5) + "," +
+            (-2 * nx * ny).toFixed(5) + "," + (1 - 2 * ny * ny).toFixed(5) + "," +
+            (2 * mdn * nx).toFixed(2) + "," + (2 * mdn * ny).toFixed(2) + ")";
+          /* 阴影强度：起页时随折线拉开渐强，页将翻完、剩余
+             区收窄时渐弱，不在下页上留硬影。 */
+          var remainW = 0;
+          remain.forEach(function (pt) { if (pt[0] > remainW) remainW = pt[0]; });
+          var strength = Math.min(1, dist / (0.55 * W)) *
+            Math.min(1, remainW / (0.22 * W) + 0.15);
+          function strip(el, phi, opacity, cx, cy) {
+            el.style.transform = "translate(" + cx.toFixed(1) + "px," + cy.toFixed(1) +
+              "px) rotate(" + phi.toFixed(5) + "rad) translate(-50%,0)";
+            el.style.opacity = opacity.toFixed(3);
+          }
+          /* cast 向页角侧（露出下页）投影，frontShade/backShade
+             向剩余区侧：前者是卷叶投在当前页上的影，后者贴在
+             纸背上做卷面光影（近折线暗、中段高光）。 */
+          strip(st.cast, Math.atan2(-nx, ny), 0.95 * strength, mx, my);
+          /* frontShade 贴纸背带边外侧：卷叶投在当前页上的影
+             在带边旁，不在折线旁（折线旁被纸背盖住） */
+          strip(st.frontShade, Math.atan2(nx, -ny), 0.9 * strength,
+            mx - nx * bandMax * 0.92, my - ny * bandMax * 0.92);
+          strip(st.backShade, Math.atan2(nx, -ny), Math.min(1, dist / (0.4 * W)), mx, my);
+          st.stage.setAttribute("data-flip-progress", p.toFixed(3));
         }
         function flipTeardown() {
           if (!flipState) return;
@@ -12530,98 +12661,79 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           flipTeardown();
           theme = READER_THEMES[settings.theme] || READER_THEMES.paper;
           var info = flipPageInfo();
+          var W = scroll.clientWidth, H = scroll.clientHeight;
           var stage = el('<div class="flip-stage" data-flip-dir="' + dir + '" data-flip-state="drag"></div>');
           stage.style.top = scroll.offsetTop + "px";
-          stage.style.height = scroll.clientHeight + "px";
+          stage.style.height = H + "px";
           stage.style.backgroundColor = theme.bg;
           stage.style.color = theme.text;
           var under = el('<div class="flip-under"></div>');
           under.style.backgroundColor = theme.bg;
-          var leaf = el('<div class="flip-leaf"></div>');
           var curSlice = flipCurrentSlice(info.offset);
           var targetSlice = target.chapter != null
             ? flipChapterSlice(target.chapter, target.atEnd)
             : flipCurrentSlice(target.offset);
           /* 纸叶材料页：下一页翻当前页、上一页把目标页翻入；
              底页垫另一页。纸背复用同一材料切片的克隆（镜像+
-             淡影），不再单独量一遍。 */
+             淡影），不再单独量一遍。全程只有下页/正面/纸背
+             三层克隆。 */
           var leafSlice = dir > 0 ? curSlice : targetSlice;
           var underSlice = dir > 0 ? targetSlice : curSlice;
           if (underSlice) under.appendChild(underSlice);
-          var cast = el('<div class="flip-cast"></div>');
-          var castWidth = Math.round(scroll.clientWidth * 0.34);
-          cast.style.width = castWidth + "px";
-          under.appendChild(cast);
-          /* 12 条竖向切片铰链嵌套：每条内层是整页宽的纸面，
-             左移 i 条宽只露自己那一竖条；纸背内层镜像定位，
-             反字透印。仿古主题背景图挂内层整页对齐（cover），
-             纸背同图随镜像一起翻、压暗一档。 */
-          var W = scroll.clientWidth, N = 12, sw = W / N;
-          var strips = [], parent = leaf;
-          for (var i = 0; i < N; i++) {
-            var strip = el('<div class="flip-strip"></div>');
-            strip.style.width = sw + "px";
-            strip.style.left = i === 0 ? "0" : "100%";
-            var faces = [];
-            for (var f = 0; f < 2; f++) {
-              var isBack = f === 1;
-              var face = el('<div class="flip-strip-face' +
-                (isBack ? " flip-strip-back" : "") + '"></div>');
-              var inner = el('<div class="flip-strip-inner"></div>');
-              inner.style.width = W + "px";
-              inner.style.left = (isBack ? (i + 1) * sw + 1 - W : -i * sw) + "px";
-              if (isBack) inner.style.transform = "scaleX(-1)";
-              inner.style.backgroundColor = isBack
-                ? "color-mix(in srgb, " + theme.bg + " 88%, #000000)"
-                : theme.bg;
-              if (theme.img) {
-                inner.style.backgroundImage =
-                  "url(data:image/webp;base64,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),url(/antique-bg.webp)";
-                inner.style.backgroundSize = "cover,cover";
-                inner.style.backgroundPosition = "center right,center right";
-                inner.style.backgroundRepeat = "no-repeat,no-repeat";
-                if (isBack) inner.style.filter = "brightness(0.93)";
-              }
-              if (leafSlice) {
-                var clone = leafSlice.cloneNode(true);
-                if (isBack) clone.style.opacity = "0.16";
-                inner.appendChild(clone);
-              }
-              var shade = el('<div class="flip-strip-shade"></div>');
-              var gloss = el('<div class="flip-strip-gloss"></div>');
-              face.appendChild(inner);
-              face.appendChild(shade);
-              face.appendChild(gloss);
-              strip.appendChild(face);
-              faces.push({ shade: shade, gloss: gloss });
+          function paperBg(node, darken) {
+            node.style.backgroundColor = darken
+              ? "color-mix(in srgb, " + theme.bg + " 90%, #000000)"
+              : theme.bg;
+            if (theme.img) {
+              node.style.backgroundImage =
+                "url(data:image/webp;base64,UklGRiIXAABXRUJQVlA4IBYXAAAQiQGdASoMA5gGPpFEnU0lqqmloHCIqVASCWlu/EsXuaEVPNk7ucwHi/qKY9zJ34R/8vVn74ajPc8x2/beYaAAARG/Pkg+wIwo/z5IP58kH8+SD8eOxbMBLuaL3dXtNWbpEnIjlAO78ev9UFL2bjxzp4/sHqpCox8kH+ZSj0kjvJl2BmVHMZmWUCnyyBFAGCDtmesXGQpJU3FdM3IXWy+UFhLly8dpTxQ4+Zi4wWWZaCtNBJR/ovsf58kIHM8/dVex0BxKAxQ/KvKI8E2valetdEmNuiTG3SHsO3lM0GbDohnyb/vpJje6/OI93vFEkH8+SD+6o4O0uwBh6qr5pn/7gwO6cfJB0kf58kH8+rUVbysA8A7D1SMj6RFVOP2bCPdUIqr1rokxuBmDRlOKD/yETJtPA7OLEJpNNj7XRO1qPd1etdEmRbClLXBRzjjpgpUllA/lxYEUBRi9cx7ur1rokxt0T/5t6RUhCDOAQZlyctM0GUQ0VkxT5C6MhSSj/PkhAG1rfKdQgby80q8wDStGeSJXR3F0AKq9a6JMbdEmNz03V9WvOOlLC/swRTszRPCH8+SEjCqvWuiT/lvBceUjc8mJFswGt3eA2A2rNlBt0SY26JMbnpy5Rdb4tLjH1NgvH4xVvvQyT8rtUKpR7ur1rokzLmOiIsip+gAQd0mUPtdmFgDtdhdk2xKkAKq9a6JMbdEmNz03QzvwcBh80nshAta5jCet93aWPd1g2bUe7rEoFQKfFDrmCYCgl8AwPaD47V+3pmD9Xj0kf58kIrPu6vWyz9YFlsUl2yCsCCr+xX/9FDu+G1mNA0bdEmNuiTG3RHz5IjdPmyiuOVrOmaQBa4SIvsfvel3rXRJkWSD+fJB+XAK38e6kFkx7aCe1R29JvCP38AYm1Hu8rGBRkKSUeloPVR00lRgBAw4Izg69aMF2NCQNRlExFeBk1rmQK9a6JMa6OEwJQAaMAXhkCi/NsD1YOgAVbagxM7zAGyY26JMbdEmNuiTG5ZkGntSU9nDSPPCREN8hvIDq+pwChB3DLmBWexkKSUf58kH8ps+IuwQrpHYRQdYFC41O2iwIMGt8WmEysbdEmNuiO8fJB/Uw2nuatMQECBY2miwANw39a81C7SSfb0tjjbo4KmDokxtowT4rDp+pPg73qlmj0ilKfio93V610SY26JMcER67UIlw+9lVZqAfkAHroRRdCAEbU5ACTZUyk48iApR/nyQf0LrXRhd5pKydZLIC7fZK3cqHncMSwCK7M8xoDMxBOz4W8QSjso4+SD+VYKU8ZCkl7Skg17yXW7OjrP+S2UQKRD0EweVTxsUNfPkg/nyQfz5IRWgGzBo4QmdrzJoJA9tUDDsCUYb9LFcfmMvOI+h8+SD+fJbpRxzeSKchtjn9w9cm5yuZGKsFJKP8+SD+fJB/PiTWs6rXg2jIbMXLDAOKv9r1mjunHyQfz5IP6CFf+Zjhq3Vvl+7eAb0RSM15p4+SD+fJB/PkhAoXNW7svdT/YMr38DOe7q9a6JMbdEmNuiSzTz/s2YZCtlPr3cZe84j5JEmNuiTHiVU+3E2d8ruhBCKz7ur3INZHu6vWuiTFLCBahg3UnFZvDW0Euvaj3dXrXRJjbojzVgC6hFVetDrIW0aMvYOjbokxt0SY26JMbdEmNuhnB1Xva9a6N6dpIP58kH8+SD+VYJDOI+FTo3Tj5IP6L7H+fJB/PlC9E7Wo5L5+VD/dZR/nyW6Ue7q9a6JSRulh9qsLo2iknQblXdvgNuiTG3RJjbokxtzQbVrdqTE6Shpman0OGCgg/nyanrokxt0SY1tugVK2TWuiSv051jQTBtwu9ultRH8pCBD7Ej/XwTG3RJjbyR7LT6hFk7c5dcazSYGhvaptKtks5vXrGQpJR/nyQfz5FQb2B8F+8JxhM9alcLH1fTwihipR7ur1rokxt0Us31zrzF+YF7RFvDtVAxR8VhHu6vWuiTcX84j3dXrOOPd1Oxh0+IFmfeswEgdPu5V3nEe7q9a6JMbdEmNuhdAYIJftN+N5K4LQak88bdEmNuiTG3RJjboZJUAqc/zfTgSQEwAODPXmjIUko/z5IP5V5QJfPkUXjFzwzTmDQBuzAtwlY38qwUko/z5IP5970+WSEhnce41duZHDAwGOJlg049na8MABLH+eU+jHEe7q9a6JMbdDN1L8Yu61+38KgxBMpIuuJKkeI8Wo0PlV+HY/z5IP58kIHRZwDGYcT2SZQQbXi8xeVmIlkt0bIF8Ne6oRVXrXRJjbpb/bvMpQ/cce6kbWZxkKLtcEwhg0ctjjbokxt0SY27vBB/PiTWuYME8UYwA1vypU/oPf0PdQB6qVd6LNR/nyQf0X2P8+rOP5sc+nnUwXL3znG/lWCklH+fJB/PkhAoXjPnEcVrY38vCUM8PCICByTH23P8UyoTF4VBuiXEy84j3dXrOVmLj2vWaFZTWzRiUw8X8YCRUbMivODka0QUzOacH8+SD+fEXtrriVwotL8qvBBwLx0Xu6uuKUfJIkxt0SZ2dEmNuZ/suCDgOGoInqUbOwZ7O1IILHu6n21610SY26I9Gkxt0SYnl2Zf2dZ/JgZMoAlZOWIy8w4g/nyQfz5H/FfwGs44CXDFojcdMDINubMbJK/gJXSTdUqEEHPx3TjynjboncW37211chOoCDgxtCQ3D9M7/OK7ZrKSU7B0M3dXrXRSS13YDbmSe1CmsgaSE9vgoehw+Kq+jF8f58kH9C610SY26Kv8P4BAB3MB8Gms48nZy2Ax8kr+Qkxt0SZ2dEmKKwuh0ScccInk1mAnUvpN2qRaZYlxba9yBOPkg/nyKhyFKFg3WS1upFjvOOUwjunHyQfz5IP58oXopJa6Gbp+IN8sMB1JfIo0mXfoI83JGA6EavvwGtdEmNuiklrokx0UysBDi+ZwxXURxvEiPboiYov9JtR8kiTG3RJjbmiMfEXtwF/5fXe8AngQ6ZSeoKwDTp4+RUG7BWXnEe7q9a8kn/I9c6gZX4wQQWNEWABq0kxLNGcXuNuiTG3RJjbolKdc0RiqqI1CGPOEDjR+4ttUT5kblgSaEVV610SY26JMbcz/rhaCQ2Botwyw+tQb6TMWDcUnP2IWyekrfBG3RJjbokxt0SY26JMbcykKE1L6WrpVcNRo6CKq9a0YJKP5ZIUko/z5QvSIy9I/M03JudOw9IUKG6bNQ3XhM0Zkd90M6r9qBacfJB/Pkf/u0/0GOBJga+k0bAS/qczZ1jeMHh4ij3dXrXRJjboj2XAY4pIGDAgwVmPhY0H5CVXxEAd1rokxt0SY26JMbdEmXYCwfRtGG9Rifjs7UkBgDKy60CnfRyEx2OklH+fJB/Pkg/nyQg3l1sw4gYyIgCWJJpOBkS+fI//dEmNuiTG3RJjby1+xRX78Bc24LAAg8Lfdc61zQRVXrXQzd1etdEmPE2mng0PTHvwB4WikIToNfPkg/nyQfz5IP58kH91MCoDAGXZtGJr5hxKd0SP8+TXGbPR++cfJB/mHYZLl0QTJ2lsxmHIj3ejl5xHu6vWuiTG3RSMoUVsJlywAjfzieKwj3dXrXRJjbokxt0iTkW7n0v0vXCNTzjgLBKP8+SDpI/z5IP59Y2BaauAeZhXJyZuqEVV610SY26JMbdEmX2birBugIkf/uaCKq9a6JMbdEmNuiTFdG6cfJb0Q/ozRZCklH+fJCKz7ur1roj2WvWtF3MXzZl2BacgjtLziQujIUko/0X2P8+SE7y4oQS/BG3RJjbokxt0SY26JMbdEmNs7e2M7SQfz6F81IBiEmNuiTFLCPd1vGpmHEe7lXeYcQfz5IP58ioN0SY26JcTMD0H8qyO1O6fXmc5Wfd1e0yQfz5IP5VgqVBIJKP9C1v5cRWJ7JR/nzcnEe7q9OJmXZe9Cq9NjQ/Jdxt0SY3Avmnj5IP58Sa2XHOK6q8OzzdcbdEmNujC58kH8+SD+VYz8W7nyQndkl8+SK7/nsnEdOPkg/nxF7kdDP2Pd1fPJKU+lNmat1hd19GXm/SHQFKOUwqr7F0SWPnEOYsCNbbz6McR6/oshvLXtMktj53+1ID8/se7lZq4qrrCaVrVXFfWWvWuidrPStjjbtPhyVgBfK0d/VmXoCuSsGYHpfse1oD3dZQj8FA3bvJY+bz2IfXH60FO/2KB0Wg1Qiy+IUPETTkhq0L1GUW5b/KZ5AA/vvj9L/e/afjvl9TbG1JfyUlm35FFeod+43X6zMFOIBNlHiuneHLbzQ+8mh2tD23iiW60U536lNnn3kq4+VCc5rlJDIVJXQQ5Kss9Ub2zya8l3K+qNN96hrTU0GJS6+xp1/usylDTWsSIUY/0fiAsSFSFIRWZzwHqyo0bdwRuzLT1KCbU5nehglGgEHLjHQkRBxXw6kmjAcJhDLCodYMvfhYzEuCXXfzGMN4eXPjx4/lvCnRlyr30uIiiDTJD4rCu/HsFxuzGykPro8C/WTBYDBslhMpM7/fNTdmCXGa2KEyGhENPzn+njFvwRpD3FrCMWT63S3ChXcvLxNpzNysvrrqIaP15PB0atAnjRRh+XggR1xH1gcBvw7WvnqxhHQLkN1haR+NL3UcBuDHWZ3BEYhMycgkWNbm1DSLZM+g619YiowqHNYeOVPDlKRfTDK9ECRSiKikBcwh8wyWUQVnB4O0Vsn1ZcAKaVqo3R5CJwGyaiIhWv2E8OAeryEdPHa3a1791xzQG7SrBjzGEdP391N9aO2FAXUYpSLANka7RwhuMASEqAV+UboyZoVxzLpy/DFrZ0IkTt4wH3nEBZRfr5KyzBzFLJhsgr8quLCA5cKY8syu/wac+H36HYYjI/JFI8ZyBwS9LwfY0Mbi/WyOnmVlYBYDNLVP63kRchT3zhoy+KGBltYkLICwC90P4KGxVQn/h8EEEbmRD2wFBd0ZjP1AupyocW1FVQCcfbGFxWwxbweHXWWJgAjbp6eq8IFTwKXRWVgtGxZ39w1o7jj0HjZ4x4s8sE4PPdG5MJ77wjr4HD/1rLaNucdRqDbV2BwcPWo3lKwWgfledP80W3FawU1Q9PI5nk96Zgt75QgxUZGaS6IZbS533bKxAhPYKSDuXU19QzisWqllzVZPhfykGkMrboMQMXJXazj5M60eBz6VqV3xOQHJv4eMqf/iZRLB8TPh6UM2RJURFNKuDgmYVu9VxTXgON8hsQDjCP1gsZ1dW3XuFJewpuHPn8fAM6TPE9n4vQIWwKSTZA0NgjoLryO0gJUrT369Lfv0zO/1yIBEVB2ycoP4cD4WIJMI2YQlQQO7Ewk8o1CPsqnG/V3mEOZU0gU9BgMN/xTeEjkSePacK6XHEvzT9PGMntaLEfSnGiFFC93Sm1s4AAt5AeANoPniDNZAidS9j9/BxB/AduMK5y1d5P0G7lj9HKED6aO2tX7XGw//k6Dvqkf4Xm74E+8h4adcDfjJY2rh0JoBNx/kfrcjauTVHKr1K36S9JvOj0BASkzXtcOgV0Pts9gn8lqGaODs5D+AevSt6MgNITEJ8GDLY50yLrm0Vyep7GLa5Z+nXghQ3+MGGkLpzn5vgS+ry1fXsCsI7lThCkXTgfCGQLVVvBjj6KDyPXRajMwP8fMNdGUzPUmT1UhNwZfFeUUXmsG1bAdL7Kk6vFIvKOKZvB7ZZvKWtRtUjnrxBhjxV8r5XXpcDR22as3rpNMFx/W8gSvqBU310CeEt3uuikS4hQLt5mY0ylQcIlPBEw7+pBXRlZ3xK1qAlvAMZ0XiAlYAUegO/m9KvcCAjitYrgMXfUyv6wuSxtKZJeabaZA95hrHKMel0T7Fl4BUNu+pfdeoHhUax8X6D7sILQd1OSuFU+Bf6QZmQwo1je46olPOAAB7+CoButVdyUvnkgF4Cu5/8A0D1eW3qgA8yzdmxLilcAAzS+a3MhWgzyZwHmjhtMaoBzPAFOsIAVhXyL/+RRx5R3FRm5vC1i+eAHC6RTyKDkP6x44VHU9OrS8O9mxnwCIbwn2Sy+5GUGCLBowLVXx0avNWO3yAOTKfklfxweMyfz4D9XCgcQPZWS7+Z0hD8yCoIkiL5jiVI1BUgr8VDNimZ1Hry+whEUdjjMN25bBy3z31h8dQORpbBv9DxOoGsJq4QAGm9jSA0u7a5eN8G0E825Ccn332sfvjQrhYttRCgS5wnQ8S9jGSHt7NRROeIlSrreQWwTPQIfLuGz+uKhHy0+8vbXXyZlyREu0ySo34YMmQJP1rY8nzGe4Az3HqXXgGaoM33yXIGUhOgxOjB+CCBjN4xTuCPJQp/CW2IX7OMZ5rgThkwEf1JV9BUIu5VZExSq0FWZVPz0GIfOpUzSpL54+suE407ozT+kaCeWttAno4zJUuZBN5KdEG/FUD/U8jTGzxBuWVq2oSdGSYPALOgFULNyx9VMGQN9ZlttSUvX20rzqLveXEOxZbeCy9tnLat2aY1siA4B+LCjBXqdgis7OgcouytSW2pYsn6O40RV4wWTVpnn+W0KE1egBG8D9Jg8Cpi+YFsX245UHWqhLco6WIL8AHPUdgOoBk1WNkc8daly3Fzmn2HCVcAAKvbsRx8y6o5irGhnUGm5lncVcXwO016ahq6H4IBTxN+Hk7ldgSsWuMj9cqIrZ65NFfSvL7cFFkby95PFMnOzGuSfoweNOdMGjXt9KItC+QSSg0+vBsZLTe450V7iNsmifnD6YOvL5J1dsVgQWoBTigUt3Zr1Kz/0WE0cFwJ6Vj8EqbAwnjBzlVHTDMHKBHial8kSgsU9eeu808JMeTW6LgpGThESppHi19zNXBjODsr2r7dcoR2+CFltAXjjd+jypj9/fo9aToI96ZAgWAsJf9OLGRMKVqBJjscjFz80p5f+AlfeffVYz2Caznw0A/Zs0vQB5emgUy6fKkRyVbHZ6m+H/VgDHk94B8mUgtoos0WzEnu3XXyqLadmg/QH3waipEa9VKnTlgAEr/mxn8faMblwnc/lT3Hrj2MP/yh51QexRMpC/jqCTK2QDxK7/r85NRgwMuM4C13SXWRhQIg/kRHzCwiDi50ty0Dn0HhT2bq1gD12eXIncDn21chPWpj/2q2L6JePRgEnYgTZBZw5iH0ZdLPbfPyAlbVeeRRQIoJHITVINhB/+4YhqAuKTwaV4CENalIe0Cv0y0vXRuXkrwT86MZX9yGrFU+jnSz/DHiQyZvvbrWxsvOj/ns7Fsqs+8Bp0kN1GNItiLOWAzS0Sq411wTBAII7/QvFYPBmMOfbuFFeZlY2OeKpAZQO906jyChItlGo8B4FwExcL4NCIRP3T/EizoVpG5z6hmc1XBuUOt9t1LQ91fjWO3ns+MjvUZZRgAqwuSEaqyjr7CsdLXC7X1HLplMCaIKm3ol26/FnqH+1330hvyAQ5OO/ZfiKXdM0hMbth17rYS0tIAjUaDq4l70d1LATN0sgGTVHEoXx04Xr8iTbhtrQQFNxKN4PdW87PAAtb/Uk2euZtdooivaKkPmtMrXfOtgrALftUp5MRXZrzkDQ9WAEB3SccS4DqHN0k+HmlAAFPcHN4QIP04hp6rrDBHWnfD2nABXEttqZCBRlptPyH/xMpuAUD+qhQR0DxOwEA6olef9kp4JEs0Mn2K+gdbzStc7EmSfsXwUVH6480/X+pfIIHxZyHNsXqpLYERn0GM8JlRVO9kquPfLv4xvv38poF50YRrUGp8ejwAjbfDocN0N/EZF8Q+YdQY25rjZgaSi7d6U/qeAMLKLWmYsOYXklyw8hXxoRFkABf6T5lmgALQYn0+FIEOQIuGjX5QcLoZwetZHPlwxrOYJLgffJKca6RH7cD01AQxb1es4s5Ac0JdVtehs27CNMGHNDlg9f9wggq+wgc82kN7+1sfAAA=),url(/antique-bg.webp)";
+              node.style.backgroundSize = "cover,cover";
+              node.style.backgroundPosition = "center right,center right";
+              node.style.backgroundRepeat = "no-repeat,no-repeat";
+              if (darken) node.style.filter = "brightness(0.94)";
             }
-            parent.appendChild(strip);
-            parent = strip;
-            strips.push({
-              el: strip,
-              frontShade: faces[0].shade, frontGloss: faces[0].gloss,
-              backShade: faces[1].shade, backGloss: faces[1].gloss,
-            });
           }
+          var front = el('<div class="flip-front"></div>');
+          paperBg(front, false);
+          var backClip = el('<div class="flip-backclip"></div>');
+          var backInner = el('<div class="flip-backinner"></div>');
+          paperBg(backInner, true);
+          if (leafSlice) {
+            var backSlice = leafSlice.cloneNode(true);
+            backSlice.style.opacity = "0.18";
+            backInner.appendChild(backSlice);
+            front.appendChild(leafSlice);
+          }
+          var cast = el('<div class="flip-shade flip-cast"></div>');
+          var frontShade = el('<div class="flip-shade flip-frontshade"></div>');
+          var backShade = el('<div class="flip-shade flip-backshade"></div>');
+          [cast, frontShade, backShade].forEach(function (sh) {
+            sh.style.width = Math.round(Math.sqrt(W * W + H * H) * 1.25) + "px";
+            sh.style.height = "560px";
+          });
+          backClip.appendChild(backInner);
+          backClip.appendChild(backShade);
           stage.appendChild(under);
-          stage.appendChild(leaf);
+          stage.appendChild(cast);
+          stage.appendChild(front);
+          stage.appendChild(frontShade);
+          stage.appendChild(backClip);
           stage.appendChild(el('<div class="flip-spine"></div>'));
           root.appendChild(stage);
           flipState = {
-            dir: dir, target: target, progress: 0, stage: stage, leaf: leaf,
-            strips: strips, width: W, cast: cast, castWidth: castWidth,
+            dir: dir, target: target, progress: 0, stage: stage,
+            front: front, backClip: backClip, backInner: backInner,
+            cast: cast, frontShade: frontShade, backShade: backShade,
+            width: W, height: H, corner: flipCornerAt(0, dir),
             animId: 0, dragging: false,
           };
           flipPaintProgress();
           if (window.__diagBeacon) window.__diagBeacon("flip-start-" + (dir > 0 ? "next" : "prev"));
           return flipState;
         }
-        function flipCommit() {
-          var st = flipState;
-          if (!st) return;
-          var target = st.target;
-          flipTeardown();
-          if (window.__diagBeacon) window.__diagBeacon("flip-done-" + (st.dir > 0 ? "next" : "prev"));
+        /* 翻页落点提交（仿真/波纹共用）：跨章进章、章内落到
+           目标页偏移并存章+页进度。 */
+        function commitPageTarget(dir, target) {
           if (target.chapter != null) {
             if (target.atEnd) pendingEnd = true;
             go(target.chapter);
@@ -12637,18 +12749,45 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           scheduleParaSync();
           prefetchNext();
         }
+        function flipCommit() {
+          var st = flipState;
+          if (!st) return;
+          var target = st.target, dir = st.dir;
+          flipTeardown();
+          if (window.__diagBeacon) window.__diagBeacon("flip-done-" + (dir > 0 ? "next" : "prev"));
+          commitPageTarget(dir, target);
+        }
         function flipAnimateTo(done) {
           if (!flipState) return;
           var st = flipState;
           st.stage.setAttribute("data-flip-state", done ? "completing" : "rebounding");
           var from = st.progress, to = done ? 1 : 0;
-          var dur = Math.max(160, 540 * Math.abs(to - from));
+          var W = st.width, H = st.height;
+          /* 页角沿二次贝塞尔走：点按从静止起翻用视频轨迹的
+             控制点（左上外侧），拖动松手则从手指位置弧线收
+             尾/回弹，不直上直下。 */
+          var cornerFrom = st.corner
+            ? { x: st.corner.x, y: st.corner.y }
+            : flipCornerAt(from, st.dir);
+          var cornerTo = flipCornerAt(to, st.dir);
+          var ctrl = (from < 0.001 || from > 0.999)
+            ? { x: -0.15 * W, y: 0.05 * H }
+            : {
+                x: (cornerFrom.x + cornerTo.x) / 2,
+                y: Math.min(cornerFrom.y, cornerTo.y) - (done ? 0.45 : 0.14) * H,
+              };
+          var dur = Math.max(200, 620 * Math.abs(to - from));
           var t0 = performance.now();
           var stepFn = function (now) {
             if (flipState !== st) return;
             var p = Math.min((now - t0) / dur, 1);
-            var e = 1 - Math.pow(1 - p, 3);
+            var e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
             st.progress = from + (to - from) * e;
+            var u = 1 - e;
+            st.corner = {
+              x: u * u * cornerFrom.x + 2 * u * e * ctrl.x + e * e * cornerTo.x,
+              y: u * u * cornerFrom.y + 2 * u * e * ctrl.y + e * e * cornerTo.y,
+            };
             flipPaintProgress();
             if (p < 1) { st.animId = requestAnimationFrame(stepFn); return; }
             st.animId = 0;
@@ -12677,32 +12816,181 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           if (!target) return;
           if (flipReduced()) {
             /* 稳定模式/减少动态：无动画直接切页 */
-            flipState = { dir: dir, target: target, progress: 1, stage: null, leaf: null, animId: 0 };
-            var st = flipState;
-            flipState = null;
-            if (target.chapter != null) {
-              if (target.atEnd) pendingEnd = true;
-              go(target.chapter);
-            } else {
-              scroll.scrollTop = target.offset;
-              lastScrollTopSeen = scroll.scrollTop;
-              pageTarget = target.offset;
-              var max = Math.max(scroll.scrollHeight - scroll.clientHeight, 0);
-              var ch = chapters[index];
-              if (ch) saveProgress(index, ch.name, max > 0 ? target.offset / max : 0);
-              flushReaderPos();
-              scheduleParaSync();
-              prefetchNext();
-            }
-            void st;
+            commitPageTarget(dir, target);
             return;
           }
           flipBegin(dir, target);
           flipAnimateTo(true);
         }
-        function turnPage(dir) {
+        /* ===== 波纹翻页（v1.32 Zheng）=====
+           波纹从点按/按下位置扩散：目标页克隆层以 clip-path
+           圆形露出，圆内是目标页、文字全程清晰不变形；波峰
+           环（径向渐变高光+阴影环）同心扩散，余波是第二圈
+           延迟衰减的环。拖动时半径跟手指位移，松手过阈值
+           （或快速甩动）扫满全屏、否则回弹收起。分页/目标页
+           解析/落点提交与仿真翻页共用，只加 1 层克隆。设置
+           四滑杆：时长/波峰宽度/余波/光影强度，持久化。
+           稳定阅读模式/减少动态时不建层、直接切页。 */
+        var rippleState = null; /* {dir,target,stage,layer,ring,ring2,cx,cy,r,maxR,crest,echo,light,progress,animId,dragging} */
+        function rippleSettings() {
+          var st = settings || {};
+          function num(v, d, min, max) {
+            v = Number(v);
+            return isFinite(v) ? Math.min(max, Math.max(min, v)) : d;
+          }
+          return {
+            dur: num(st.rippleDur, 0.7, 0.3, 1.5),
+            crest: num(st.rippleCrest, 55, 20, 110),
+            echo: num(st.rippleEcho, 35, 0, 100),
+            light: num(st.rippleLight, 60, 0, 100),
+          };
+        }
+        function rippleTeardown() {
+          if (!rippleState) return;
+          if (rippleState.animId) cancelAnimationFrame(rippleState.animId);
+          if (rippleState.stage && rippleState.stage.parentNode) rippleState.stage.remove();
+          rippleState = null;
+        }
+        function cancelRipple() { rippleTeardown(); }
+        function ripplePaint() {
+          if (!rippleState) return;
+          var st = rippleState;
+          var clip = "circle(" + st.r.toFixed(1) + "px at " +
+            st.cx.toFixed(1) + "px " + st.cy.toFixed(1) + "px)";
+          st.layer.style.clipPath = clip;
+          st.layer.style.webkitClipPath = clip;
+          st.progress = st.maxR > 0 ? Math.min(st.r / st.maxR, 1) : 0;
+          /* 波峰环光影：起波渐显、扫满前淡出，不在目标页上
+             留一圈硬环；余波环半径滞后、按余波%衰减。 */
+          var fade = Math.min(1, st.r / 50) *
+            (st.progress > 0.92 ? Math.max(0, (1 - st.progress) / 0.08) : 1);
+          var ringOpacity = (st.light / 100) * fade;
+          function ring(el, radius, opacity) {
+            var scale = Math.max(radius + st.crest / 2, 0) / 120;
+            el.style.transform = "translate(" + st.cx.toFixed(1) + "px," + st.cy.toFixed(1) +
+              "px) scale(" + scale.toFixed(4) + ") translate(-120px,-120px)";
+            el.style.opacity = opacity.toFixed(3);
+          }
+          ring(st.ring, st.r, ringOpacity);
+          var r2 = Math.max(0, st.r - st.crest * 2.2);
+          ring(st.ring2, r2, r2 > 0 ? ringOpacity * st.echo / 100 : 0);
+          st.stage.setAttribute("data-ripple-progress", st.progress.toFixed(3));
+        }
+        function rippleBegin(dir, target, cx, cy) {
+          rippleTeardown();
+          flipTeardown();
+          theme = READER_THEMES[settings.theme] || READER_THEMES.paper;
+          var W = scroll.clientWidth, H = scroll.clientHeight;
+          if (cx == null) cx = dir > 0 ? W * 0.82 : W * 0.18;
+          if (cy == null) cy = H * 0.55;
+          cx = Math.min(Math.max(cx, 0), W);
+          cy = Math.min(Math.max(cy, 0), H);
+          /* stage 透明：圆外仍是当前页正文，只圆内换目标页 */
+          var stage = el('<div class="flip-stage" data-ripple-dir="' + dir + '" data-ripple-state="drag"></div>');
+          stage.style.top = scroll.offsetTop + "px";
+          stage.style.height = H + "px";
+          stage.style.color = theme.text;
+          var layer = el('<div class="ripple-layer"></div>');
+          layer.style.backgroundColor = theme.bg;
+          if (theme.img) {
+            layer.style.backgroundImage =
+              "url(data:image/webp;base64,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),url(/antique-bg.webp)";
+            layer.style.backgroundSize = "cover,cover";
+            layer.style.backgroundPosition = "center right,center right";
+            layer.style.backgroundRepeat = "no-repeat,no-repeat";
+          }
+          var targetSlice = target.chapter != null
+            ? flipChapterSlice(target.chapter, target.atEnd)
+            : flipCurrentSlice(target.offset);
+          if (targetSlice) layer.appendChild(targetSlice);
+          var rs = rippleSettings();
+          /* 波峰环渐变：内侧高光、外侧阴影，带宽占环直径比例
+             由波峰宽度滑杆定（基准直径 240px，缩放扩散时
+             带宽随半径一起长，像真水波）。 */
+          var cf = Math.min(0.45, Math.max(0.08, rs.crest / 240));
+          var grad = "radial-gradient(circle, rgba(0,0,0,0) " + ((0.5 - cf * 0.5) * 100).toFixed(1) +
+            "%, rgba(255,255,255,0.55) " + ((0.5 - cf * 0.18) * 100).toFixed(1) +
+            "%, rgba(43,32,18,0.38) " + ((0.5 + cf * 0.22) * 100).toFixed(1) +
+            "%, rgba(0,0,0,0) " + ((0.5 + cf * 0.5) * 100).toFixed(1) + "%)";
+          var ring2 = el('<div class="ripple-ring ripple-ring-echo"></div>');
+          var ring = el('<div class="ripple-ring ripple-ring-main"></div>');
+          ring.style.background = grad;
+          ring2.style.background = grad;
+          stage.appendChild(layer);
+          stage.appendChild(ring2);
+          stage.appendChild(ring);
+          root.appendChild(stage);
+          var maxR = Math.max(
+            Math.sqrt(cx * cx + cy * cy),
+            Math.sqrt((W - cx) * (W - cx) + cy * cy),
+            Math.sqrt(cx * cx + (H - cy) * (H - cy)),
+            Math.sqrt((W - cx) * (W - cx) + (H - cy) * (H - cy))) + rs.crest;
+          rippleState = {
+            dir: dir, target: target, stage: stage, layer: layer,
+            ring: ring, ring2: ring2, cx: cx, cy: cy, r: 0, maxR: maxR,
+            crest: rs.crest, echo: rs.echo, light: rs.light,
+            progress: 0, animId: 0, dragging: false,
+          };
+          ripplePaint();
+          if (window.__diagBeacon) window.__diagBeacon("ripple-start-" + (dir > 0 ? "next" : "prev"));
+          return rippleState;
+        }
+        function rippleCommit() {
+          var st = rippleState;
+          if (!st) return;
+          var target = st.target, dir = st.dir;
+          rippleTeardown();
+          if (window.__diagBeacon) window.__diagBeacon("ripple-done-" + (dir > 0 ? "next" : "prev"));
+          commitPageTarget(dir, target);
+        }
+        function rippleAnimateTo(done) {
+          if (!rippleState) return;
+          var st = rippleState;
+          st.stage.setAttribute("data-ripple-state", done ? "completing" : "rebounding");
+          var from = st.r, to = done ? st.maxR : 0;
+          var dur = Math.max(160, rippleSettings().dur * 1000 *
+            Math.abs(to - from) / Math.max(st.maxR, 1));
+          var t0 = performance.now();
+          var stepFn = function (now) {
+            if (rippleState !== st) return;
+            var p = Math.min((now - t0) / dur, 1);
+            /* 扫满先快后缓（波前减速），回弹先缓后快收回 */
+            var e = done ? 1 - Math.pow(1 - p, 3) : p * p;
+            st.r = from + (to - from) * e;
+            ripplePaint();
+            if (p < 1) { st.animId = requestAnimationFrame(stepFn); return; }
+            st.animId = 0;
+            if (done) rippleCommit();
+            else {
+              rippleTeardown();
+              if (window.__diagBeacon) window.__diagBeacon("ripple-cancel");
+            }
+          };
+          st.animId = requestAnimationFrame(stepFn);
+        }
+        function rippleTurn(dir, cx, cy) {
+          if (bodyState !== "ok" || rippleState || flipState) return;
+          var target = flipTarget(dir);
+          if (!target) return;
+          if (flipReduced()) {
+            /* 稳定模式/减少动态：无动画直接切页 */
+            commitPageTarget(dir, target);
+            return;
+          }
+          rippleBegin(dir, target, cx, cy);
+          rippleAnimateTo(true);
+        }
+        function turnPage(dir, clientX, clientY) {
           if (bodyState !== "ok") return;
           if (pageMode() === "flip") { flipTurn(dir); return; }
+          if (pageMode() === "ripple") {
+            /* 波纹从点按位置扩散；键盘/无坐标时从左右中部起 */
+            var rr = scroll.getBoundingClientRect();
+            rippleTurn(dir,
+              clientX != null ? clientX - rr.left : null,
+              clientY != null ? clientY - rr.top : null);
+            return;
+          }
           var max = Math.max(scroll.scrollHeight - scroll.clientHeight, 0);
           /* 基准位置：翻页动画进行中才用 pageTarget 累加（连点
              不丢页）；动画不在跑时一律以实际 scrollTop 为准。
@@ -12729,15 +13017,15 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         function toggleChrome() { chrome = !chrome; showSettings = false; saveReaderUi(); paintChrome(); }
         /* 分页模式（点击翻页/左右滑动）点正文左右两侧翻页、点中间
            呼出/收起工具栏；上下滚动模式点正文呼出/收起工具栏。 */
-        function handleTap(clientX) {
+        function handleTap(clientX, clientY) {
           if (pageMode() !== "scroll") {
             var r = scroll.getBoundingClientRect();
             var x = r.width ? (clientX - r.left) / r.width : 0.5;
             /* 下一页区放宽到右侧近四成：点在右中部也翻下一页，
                中间只留三成呼出工具栏，免得点偏一点就只闪工具栏、
                以为点翻页不能用。 */
-            if (x < 0.32) { turnPage(-1); return; }
-            if (x > 0.62) { turnPage(1); return; }
+            if (x < 0.32) { turnPage(-1, clientX, clientY); return; }
+            if (x > 0.62) { turnPage(1, clientX, clientY); return; }
           }
           toggleChrome();
         }
@@ -12753,7 +13041,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         scroll.addEventListener("click", function (e) {
           if (Date.now() < suppressClickUntil) return;
           if (isInteractiveTarget(e.target)) return;
-          handleTap(e.clientX);
+          handleTap(e.clientX, e.clientY);
         });
         var touchStart = null;
         scroll.addEventListener("touchstart", function () {
@@ -12771,10 +13059,14 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             flipState.dragging = false;
             flipAnimateTo(false);
           }
+          if (typeof rippleState !== "undefined" && rippleState && rippleState.dragging) {
+            rippleState.dragging = false;
+            rippleAnimateTo(false);
+          }
           /* iOS 原生滚动/系统手势接管时只发 touchcancel 不发
              touchend：横滑位移已过阈值就按最后记录的位置完成
              翻页，不让这一滑白滑；点按被取消不翻页。 */
-          if (touchStart && pageMode() !== "scroll" && pageMode() !== "flip" &&
+          if (touchStart && pageMode() !== "scroll" && !pagedFlipMode() &&
               typeof touchStart.lastX === "number") {
             var cdx = touchStart.lastX - touchStart.x;
             var cdy = touchStart.lastY - touchStart.y;
@@ -12789,17 +13081,83 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         scroll.addEventListener("touchstart", function (e) {
           if (!e.touches.length || isInteractiveTarget(e.target)) { touchStart = null; flipDrag = null; return; }
           touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
-          flipDrag = pageMode() === "flip"
-            ? { x: touchStart.x, y: touchStart.y, t: touchStart.t, dir: 0, reduced: false }
+          var dragRect = scroll.getBoundingClientRect();
+          flipDrag = pagedFlipMode()
+            ? { x: touchStart.x, y: touchStart.y, t: touchStart.t, dir: 0, reduced: false,
+                ox: touchStart.x - dragRect.left, oy: touchStart.y - dragRect.top }
             : null;
         }, { passive: true });
         /* 分页模式下手指拖动不滚动正文（touch-action:none 之外再
            preventDefault 兜底，WKWebView 忽略 touch-action 时也锁得住）。 */
         /* 仿真翻页跟手拖动：横向位移过阈值就建纸叶，进度=
-           位移/屏宽，纸叶角度实时跟手指；反向拖过起点换方向
+           位移/屏宽，页角/折线实时跟手指；反向拖过起点换方向
            重建。稳定模式不建纸叶，只记方向、松手直接切页。 */
         var flipDrag = null; /* {x,y,t,dir,reduced} */
+        /* 波纹拖动：按下处为圆心，半径跟手指横向位移放大
+           1.35 倍（手指拖到哪波纹扩到哪附近），松手进度过
+           42% 或快速甩动扫满、否则回弹；反向拖过起点换方向
+           重建，圆心移到新按下处。稳定模式只记方向松手切页。 */
+        function rippleDragMove(clientX, clientY) {
+          if (!flipDrag || pageMode() !== "ripple" || bodyState !== "ok") return;
+          var dx = clientX - flipDrag.x, dy = clientY - flipDrag.y;
+          if (!rippleState && !flipDrag.reduced) {
+            if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+            var dir = dx < 0 ? 1 : -1;
+            var target = flipTarget(dir);
+            if (!target) { flipDrag.blocked = dir; return; }
+            if (flipReduced()) { flipDrag.reduced = true; flipDrag.dir = dir; return; }
+            rippleBegin(dir, target, flipDrag.ox, flipDrag.oy);
+            rippleState.dragging = true;
+            flipDrag.dir = dir;
+          }
+          if (flipDrag.reduced) {
+            flipDrag.dir = dx < 0 ? 1 : -1;
+            flipDrag.dx = dx;
+            return;
+          }
+          if (!rippleState || !rippleState.dragging) return;
+          if ((rippleState.dir > 0 && dx > 16) || (rippleState.dir < 0 && dx < -16)) {
+            var ndir = dx < 0 ? 1 : -1;
+            var ntarget = flipTarget(ndir);
+            rippleTeardown();
+            flipDrag.x = clientX; flipDrag.y = clientY; flipDrag.t = Date.now();
+            var rr = scroll.getBoundingClientRect();
+            flipDrag.ox = clientX - rr.left; flipDrag.oy = clientY - rr.top;
+            if (ntarget) {
+              rippleBegin(ndir, ntarget, flipDrag.ox, flipDrag.oy);
+              rippleState.dragging = true;
+              flipDrag.dir = ndir;
+            }
+            return;
+          }
+          rippleState.r = Math.min(24 + Math.abs(dx) * 1.35, rippleState.maxR);
+          ripplePaint();
+        }
+        function rippleDragEnd(clientX) {
+          if (!flipDrag) return false;
+          var drag = flipDrag;
+          flipDrag = null;
+          var dx = clientX - drag.x;
+          var dt = Math.max(Date.now() - drag.t, 1);
+          var width = Math.max(scroll.clientWidth, 1);
+          if (drag.reduced) {
+            if (Math.abs(dx) > width * 0.5 || (Math.abs(dx) > 56 && dt < 280)) {
+              suppressClickUntil = Date.now() + 600;
+              rippleTurn(dx < 0 ? 1 : -1, drag.ox, drag.oy);
+              return true;
+            }
+            return false;
+          }
+          if (!rippleState || !rippleState.dragging) return false;
+          rippleState.dragging = false;
+          suppressClickUntil = Date.now() + 600;
+          var complete = rippleState.progress > 0.42 ||
+            (Math.abs(dx) > 56 && dt < 280 && Math.abs(dx) / dt > 0.45);
+          rippleAnimateTo(complete);
+          return true;
+        }
         function flipDragMove(clientX, clientY) {
+          if (pageMode() === "ripple") { rippleDragMove(clientX, clientY); return; }
           if (!flipDrag || pageMode() !== "flip" || bodyState !== "ok") return;
           var dx = clientX - flipDrag.x, dy = clientY - flipDrag.y;
           var width = Math.max(scroll.clientWidth, 1);
@@ -12832,9 +13190,24 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             return;
           }
           flipState.progress = Math.min(Math.max(Math.abs(dx) / width, 0), 1);
+          /* 页角跟手指：下一页页角从右下被带走（横向放大补
+             折线半程几何 + 自动上抬，横拖也有对角折线）；
+             上一页页角沿视频轨迹反向进入。 */
+          var H = scroll.clientHeight;
+          if (flipState.dir > 0) {
+            flipState.corner = {
+              x: Math.min(Math.max(width + dx * 1.7, -width), width),
+              y: Math.min(Math.max(
+                H + dy * 1.2 - Math.sin(Math.PI * flipState.progress) * 0.16 * H,
+                -0.25 * H), H),
+            };
+          } else {
+            flipState.corner = flipCornerAt(flipState.progress, -1);
+          }
           flipPaintProgress();
         }
         function flipDragEnd(clientX) {
+          if (pageMode() === "ripple") return rippleDragEnd(clientX);
           if (!flipDrag) return false;
           var drag = flipDrag;
           flipDrag = null;
@@ -12866,12 +13239,12 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             touchStart.lastX = e.touches[0].clientX;
             touchStart.lastY = e.touches[0].clientY;
           }
-          if (pageMode() === "flip" && flipDrag && e.touches.length) {
+          if (pagedFlipMode() && flipDrag && e.touches.length) {
             flipDragMove(e.touches[0].clientX, e.touches[0].clientY);
           }
         }, { passive: false });
         scroll.addEventListener("touchend", function (e) {
-          if (pageMode() === "flip" && flipDrag && e.changedTouches.length &&
+          if (pagedFlipMode() && flipDrag && e.changedTouches.length &&
               flipDragEnd(e.changedTouches[0].clientX)) {
             touchStart = null;
             return;
@@ -12890,7 +13263,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           }
           if (Math.abs(dx) < 16 && Math.abs(dy) < 16 && dt < 600) {
             suppressClickUntil = Date.now() + 600;
-            handleTap(endX);
+            handleTap(endX, e.changedTouches[0].clientY);
           }
         }, { passive: true });
         /* 鼠标拖动与触摸同规则：仿真翻页跟手拖纸叶，点击/滑动
@@ -12899,8 +13272,10 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         var mouseDrag = null;
         scroll.addEventListener("pointerdown", function (e) {
           if (e.pointerType !== "mouse" || pageMode() === "scroll" || isInteractiveTarget(e.target)) return;
-          if (pageMode() === "flip") {
-            flipDrag = { x: e.clientX, y: e.clientY, t: Date.now(), dir: 0, reduced: false };
+          if (pagedFlipMode()) {
+            var pr = scroll.getBoundingClientRect();
+            flipDrag = { x: e.clientX, y: e.clientY, t: Date.now(), dir: 0, reduced: false,
+              ox: e.clientX - pr.left, oy: e.clientY - pr.top };
           } else {
             mouseDrag = { x: e.clientX, y: e.clientY, t: Date.now() };
           }
@@ -12925,7 +13300,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           if (e.pointerType === "mouse") return;
           /* 触摸 pointer 被原生滚动接管取消时，touchcancel 已
              处理翻页，这里只清状态防残留。 */
-          if (flipDrag && !(flipState && flipState.dragging)) flipDrag = null;
+          if (flipDrag && !(flipState && flipState.dragging) && !(rippleState && rippleState.dragging)) flipDrag = null;
         });
         scroll.addEventListener("wheel", function (e) {
           if (pageMode() !== "scroll") e.preventDefault();
