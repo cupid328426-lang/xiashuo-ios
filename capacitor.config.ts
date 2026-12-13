@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.xiashuo.reader',
-  appName: '夏说',
+  appName: 'X说',
   webDir: 'www',
   server: {
     // App 托管在用户自己的 VPS 上（与 API 代理同源，无 CSP 限制）。
