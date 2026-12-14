@@ -2678,8 +2678,8 @@
       }
 
       /* ================= 我的 ================= */
-      /* 我的页只留三块（2026-12-12 参考截图）：顶部可修改头像+
-         用户名、阅读概览、书源管理单独一栏，页尾一行软件版本号
+      /* 我的页（2026-12-12 参考截图，v1.36 加数据备份行）：顶部可修改头像+
+         用户名、阅读概览、书源管理与数据备份各一栏，页尾一行软件版本号
          （APP_BUILD_LABEL）。设置等其他栏目不留
          ——正文字体/字重/翻页方式在阅读器设置面板里，书源导入
          入口在书源管理页右上角。 */
@@ -2689,6 +2689,171 @@
         if (sec < 3600) return (sec > 0 && sec < 60 ? 1 : Math.floor(sec / 60)) + " 分钟";
         return (sec / 3600).toFixed(1) + " 小时";
       }
+      /* ================= 数据备份（v1.36 Zheng） =================
+         导出书架/进度/书源（含登录状态）/设置/资料/阅读时长为
+         JSON 文件，换机导入恢复。不含正文/目录/发现等可再生
+         缓存大块，也不含设备 ID（书源按设备限数，换机应生成
+         新设备）与自定义字体/背景图文件（在 IndexedDB，备份
+         里只有名字，换机后重新导入文件即可）。 */
+      function buildBackupPayload() {
+        save(); /* 先落盘，进度/设置都是最新 */
+        var sources = app.state.sources;
+        /* 阅读中内存里的书源可能被剥了 jsLib（省内存），导出
+           必须拿 localStorage 里完整的那份，否则备份恢复后
+           书源是坏的。 */
+        try {
+          var raw = window.localStorage.getItem(SOURCES_STORAGE_KEY);
+          var parsed = raw ? JSON.parse(raw) : null;
+          if (Array.isArray(parsed) && parsed.length) sources = parsed;
+        } catch (e) { /* 单独键读不到就用内存份 */ }
+        return {
+          app: "X说",
+          type: "xia-shuo-backup",
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          data: {
+            state: {
+              sources: sources,
+              states: app.state.states,
+              shelf: app.state.shelf,
+              progress: app.state.progress,
+              settings: app.state.settings,
+            },
+            profile: loadProfile(),
+            reading: loadReadingDays(),
+          },
+        };
+      }
+      function exportBackup() {
+        var payload = buildBackupPayload();
+        var text = JSON.stringify(payload);
+        var d = new Date();
+        var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+        var name = "X说备份-" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+          "-" + pad(d.getHours()) + pad(d.getMinutes()) + ".json";
+        var blob = new Blob([text], { type: "application/json" });
+        var download = function () {
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url;
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          window.setTimeout(function () {
+            if (a.parentNode) a.parentNode.removeChild(a);
+            URL.revokeObjectURL(url);
+          }, 4000);
+          notify("备份文件已导出，保存好这个文件，换机时在「我的 → 数据备份」导入");
+        };
+        /* iOS（WKWebView 壳里 download 基本无效）走系统分享面板
+           存到「文件」/微信；其它环境直接下载。 */
+        var isIos = false;
+        try { isIos = getDevice().ios; } catch (e) { /* 忽略 */ }
+        if (isIos && navigator.share && typeof File !== "undefined") {
+          var file = new File([blob], name, { type: "application/json" });
+          if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], title: name }).then(function () {
+              notify("备份已分享保存");
+            }, function (err) {
+              if (err && err.name === "AbortError") return;
+              download();
+            });
+            return;
+          }
+        }
+        download();
+      }
+      function importBackupFile(file) {
+        if (file.size > 20 * 1024 * 1024) {
+          notify("这个文件太大了，不像 X说 备份文件", true);
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          var payload = null;
+          try { payload = JSON.parse(String(reader.result || "")); } catch (e) { payload = null; }
+          var data = payload && payload.data;
+          var state = data && data.state;
+          if (!payload || payload.type !== "xia-shuo-backup" || !state ||
+              !Array.isArray(state.shelf) || !Array.isArray(state.sources)) {
+            notify("这不是 X说 的备份文件，导入已取消", true);
+            return;
+          }
+          var when = payload.exportedAt
+            ? new Date(payload.exportedAt).toLocaleString() : "未知时间";
+          openConfirm({
+            title: "导入备份并覆盖当前数据？",
+            body: "备份导出于 " + when + "，含书架 " + state.shelf.length +
+              " 本、书源 " + state.sources.length +
+              " 个。导入后当前书架/进度/书源/设置会被覆盖，页面会刷新。",
+            confirmLabel: "覆盖导入", danger: true,
+            onConfirm: function () {
+              try {
+                var main = {
+                  sources: [],
+                  states: state.states && typeof state.states === "object" ? state.states : {},
+                  shelf: state.shelf,
+                  progress: state.progress && typeof state.progress === "object" ? state.progress : {},
+                  history: [],
+                  settings: state.settings && typeof state.settings === "object" ? state.settings : {},
+                };
+                window.localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify(state.sources));
+                window.localStorage.setItem(STORAGE_KEY, JSON.stringify(main));
+                if (data.profile && typeof data.profile === "object") {
+                  window.localStorage.setItem(PROFILE_KEY, JSON.stringify(data.profile));
+                }
+                if (data.reading && typeof data.reading === "object") {
+                  window.localStorage.setItem(READING_KEY, JSON.stringify(data.reading));
+                }
+                /* 清掉指向旧数据的缓存/恢复记录，刷新后从书架
+                   干净启动，不恢复到旧书的阅读器里。 */
+                ["novelreader.readerText", "novelreader.prevText", "novelreader.nextText",
+                 "novelreader.readerChapters"].forEach(function (k) {
+                  try { window.localStorage.removeItem(k); } catch (e) { /* 忽略 */ }
+                });
+                try {
+                  window.sessionStorage.removeItem("novelreader.route");
+                  window.sessionStorage.removeItem("novelreader.ui");
+                } catch (e) { /* 忽略 */ }
+              } catch (e) {
+                notify("导入失败：本机存储空间不足，清理后再试", true);
+                return;
+              }
+              /* 挡住刷新时 pagehide 的旧状态落盘覆盖刚导入的数据。 */
+              if (typeof pendingSaveTimer !== "undefined" && pendingSaveTimer) {
+                window.clearTimeout(pendingSaveTimer);
+                pendingSaveTimer = 0;
+              }
+              if (typeof readingDirty !== "undefined") readingDirty = false;
+              notify("备份已导入，正在刷新…");
+              window.setTimeout(function () { window.location.reload(); }, 500);
+            },
+          });
+        };
+        reader.onerror = function () { notify("备份文件读取失败，再试一次"); };
+        reader.readAsText(file);
+      }
+      function openBackupSheet() {
+        var ui = openAlertCard(
+          '<p class="alert-title">数据备份</p>' +
+          '<p class="alert-body">导出书架、阅读进度、书源（含登录状态）和设置到一个 JSON 文件，换机时导入恢复。' +
+          "备份含书源登录状态，请妥善保管，不要发给别人。" +
+          "正文/目录缓存与自定义字体、背景图文件不在备份内。</p>" +
+          '<div class="backup-actions">' +
+          '<button type="button" data-act="export" class="primary">导出备份</button>' +
+          '<button type="button" data-act="import">导入备份</button>' +
+          '<button type="button" data-act="cancel">取消</button></div>');
+        ui.card.querySelector('[data-act="cancel"]').addEventListener("click", ui.close);
+        ui.card.querySelector('[data-act="export"]').addEventListener("click", function () {
+          ui.close();
+          exportBackup();
+        });
+        ui.card.querySelector('[data-act="import"]').addEventListener("click", function () {
+          ui.close();
+          pickFile(".json,application/json", importBackupFile);
+        });
+      }
+
       function renderMine() {
         var st = app.state;
         var prof = loadProfile();
@@ -2739,6 +2904,12 @@
             '<span class="mine-entry-count">' + (st.sources.length ? st.sources.length + " 个书源" : "未导入") + "</span>" +
             icon("chevronRight", 18, 2.2) +
           "</button>" +
+          '<button type="button" class="mine-entry" data-act="backup">' +
+            '<span class="mine-entry-icon" style="background:linear-gradient(145deg,#0a84ff,#0055d4)">' + icon("download", 21, 2) + "</span>" +
+            '<span class="mine-entry-label">数据备份</span>' +
+            '<span class="mine-entry-count">导出 / 导入</span>' +
+            icon("chevronRight", 18, 2.2) +
+          "</button>" +
           '<p class="version-line">' + esc(APP_BUILD_LABEL) + "</p>";
         var avatarBtn = wrap.querySelector('[data-act="avatar"]');
         avatarBtn.addEventListener("click", function () {
@@ -2773,6 +2944,7 @@
         wrap.querySelector('[data-act="sources"]').addEventListener("click", function () {
           navigate({ name: "sources" });
         });
+        wrap.querySelector('[data-act="backup"]').addEventListener("click", openBackupSheet);
         return wrap;
       }
 

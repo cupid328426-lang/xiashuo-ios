@@ -61,7 +61,8 @@
           song: '"Songti SC","STSongti-SC-Regular","STSong","Noto Serif SC","Noto Serif CJK SC","Source Han Serif SC",Georgia,serif',
           kai: '"Kaiti SC","STKaiti-SC-Regular","STKaiti","KaiTi","LXGW WenKai","Noto Serif SC",serif',
           yuan: '"Yuanti SC","STYuanti-SC-Regular","STYuanti","ZCOOL KuaiLe","PingFang SC","Hiragino Sans GB",sans-serif',
-          hei: '"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif'
+          hei: '"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif',
+          custom: '"XiaShuoCustomFont","Songti SC","STSongti-SC-Regular",serif'
         };
         var __f = __st && __st.settings && __fonts[__st.settings.appFont];
         if (__f) { document.documentElement.style.setProperty("--font-reading", __f); }
@@ -73,7 +74,7 @@
         var __tab = window.sessionStorage.getItem("novelreader.tab");
         if ((__route && __route !== '""') || __tab) {
           document.documentElement.classList.add("reload-restore");
-          var __themes = { paper: "#f6f1e7", white: "#ffffff", night: "#14161c", green: "#dcebdc" };
+          var __themes = { paper: "#f6f1e7", white: "#ffffff", night: "#14161c", green: "#dcebdc", antique: "#f4ecdb", custom: (__st && __st.settings && __st.settings.customBgDark) ? "#1c1a17" : "#f6f1e7" };
           var __bg = __st && __st.settings && __themes[__st.settings.theme];
           if (__bg && __route && __route.indexOf('"reader"') >= 0) document.documentElement.style.background = __bg;
           else {
@@ -1027,6 +1028,37 @@
         background-repeat: no-repeat, no-repeat;
       }
       .reader-root.theme-antique .reader-scroll { background: transparent !important; }
+      /* 自定义背景图（v1.36 Zheng）：与仿古同规则——图只挂阅读器
+         固定根层（JS 写 background-image 为 IndexedDB 里的压缩图），
+         不随正文滚动、不进翻页/波纹克隆层，动画只动文字层。 */
+      .reader-root.theme-custom {
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+      }
+      .reader-root.theme-custom .reader-scroll { background: transparent !important; }
+      /* 听书当前段高亮（v1.36）：优先 CSS Custom Highlight API
+         给文本 Range 上色，零新增 DOM 节点（段落合并成 16 段一块，
+         拆段加 span 会把节点数涨回去）；不支持的 WebView 退回
+         整块淡色底（.tts-chunk-hl）。 */
+      ::highlight(tts-para) { background-color: rgba(255, 193, 7, 0.38); }
+      .reader-chunk-text.tts-chunk-hl { background-color: rgba(255, 193, 7, 0.16); border-radius: 6px; }
+      /* 听书控制条：常驻底栏、靠高度动画展开（同设置面板），
+         播放/暂停/停止 + 语速滑杆 + 音色选择，不重建工具栏。 */
+      .tts-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 0.32s cubic-bezier(0.32, 0.72, 0.24, 1), opacity 0.25s ease, visibility 0s linear 0.32s; }
+      .tts-wrap.tts-open { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows 0.32s cubic-bezier(0.32, 0.72, 0.24, 1), opacity 0.25s ease, visibility 0s; }
+      .tts-clip { overflow: hidden; min-height: 0; }
+      .tts-bar { border-top: 1px solid; padding: 8px 18px 4px; }
+      .tts-row { display: flex; align-items: center; gap: 10.8px; padding: 4px 0; }
+      .tts-row .rs-label { width: 50.4px; flex-shrink: 0; font-size: 11.7px; white-space: nowrap; }
+      .tts-status { flex: 1; min-width: 0; font-size: 12.6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tts-voice { flex: 1; min-width: 0; height: 36px; border-radius: 999px; border: 1px solid; background: rgba(127, 127, 127, 0.10); color: inherit; font-size: 12.6px; padding: 0 12px; -webkit-appearance: none; appearance: none; }
+      .reader-nav button.tts-active { color: var(--accent); font-weight: 600; }
+      /* 数据备份弹层（我的页）：纵向三按钮。 */
+      .backup-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+      .backup-actions button { height: 46px; border-radius: 14px; font-size: 15px; font-weight: 500; background: var(--fill); color: var(--text); }
+      .backup-actions button:active { background: var(--fill-strong); }
+      .backup-actions button.primary { background: var(--accent); color: #fff; font-weight: 600; }
       .flip-spine { position: absolute; top: 0; bottom: 0; left: 0; width: 14px; pointer-events: none; background: linear-gradient(to right, rgba(0,0,0,0.16), rgba(0,0,0,0)); }
       /* 每章一个 layout/style containment：快速滑动时浏览器只需光栅化
          视口附近的章节块，不必把几章正文当一整块巨大图层反复重画，
@@ -1076,7 +1108,7 @@
       .rs-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 0.32s cubic-bezier(0.32, 0.72, 0.24, 1), opacity 0.25s ease, visibility 0s linear 0.32s; }
       .rs-wrap.rs-open { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows 0.32s cubic-bezier(0.32, 0.72, 0.24, 1), opacity 0.25s ease, visibility 0s; }
       .rs-clip { overflow: hidden; min-height: 0; }
-      .reader-settings { border-top: 1px solid; padding: 10.8px 18px; }
+      .reader-settings { border-top: 1px solid; padding: 10.8px 18px; max-height: calc(100dvh - 170px); overflow-y: auto; overscroll-behavior: contain; }
       .rs-row { display: flex; align-items: center; gap: 10.8px; padding: 5.4px 0; }
       .rs-row .rs-label { width: 50.4px; flex-shrink: 0; font-size: 11.7px; white-space: nowrap; }
       .rs-btn { height: 36px; min-height: 0; border-radius: 999px; border: 1px solid; font-size: 12.6px; background: transparent; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -1364,7 +1396,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.35 · 2026-12-13";
+      var APP_BUILD_LABEL = "X说 v1.36 · 2026-12-14";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -1392,7 +1424,7 @@
         return out;
       }
       function defaultState() {
-        return { sources: [], states: {}, shelf: [], progress: {}, history: [], settings: { fontSize: 19, lineHeight: 1.9, theme: "paper", pageMode: "scroll", rippleDur: 0.7, rippleCrest: 55, rippleEcho: 35, rippleLight: 60, appFont: "system", fontWeight: 400, fwSlider: true, shelfStyle: "list", paraReview: false } };
+        return { sources: [], states: {}, shelf: [], progress: {}, history: [], settings: { fontSize: 19, lineHeight: 1.9, theme: "paper", pageMode: "scroll", rippleDur: 0.7, rippleCrest: 55, rippleEcho: 35, rippleLight: 60, appFont: "system", fontWeight: 400, fwSlider: true, shelfStyle: "list", paraReview: false, ttsRate: 1, ttsVoice: "", customFontName: "", customBgName: "", customBgDark: false } };
       }
       /* 书源单独存一份（novelreader.sources.v1），主存档只存
          书架/进度/设置/书源状态。以前每次 save() 都把整份状态
@@ -1600,6 +1632,7 @@
         kai: [300, 400, 700],
         yuan: [400, 700],
         hei: [300, 400, 500, 600, 700],
+        custom: [300, 400, 500, 600, 700],
       };
       function fontWeightValue(settings) {
         var w = settings ? Number(settings.fontWeight) : NaN;
@@ -1682,6 +1715,11 @@
         })).then(function (rs) { return rs.some(function (r) { return r; }); });
       }
       function appFontLabel(key) {
+        if (key === "custom") {
+          var nm = "";
+          try { nm = (app.state.settings && app.state.settings.customFontName) || ""; } catch (e) { /* 启动早期 */ }
+          return nm ? "自定义字体「" + nm + "」" : "自定义字体";
+        }
         var label = "系统默认";
         APP_FONTS.forEach(function (x) { if (x.key === key) label = x.label; });
         return label;
@@ -1693,12 +1731,221 @@
         /* 只写 --font-reading（正文/章节标题），绝不写界面字体变量；
            顺手清掉旧版本可能留在 html 上的 --font-sans 内联值。 */
         rootEl.style.removeProperty("--font-sans");
-        if (f && f.stack) {
+        if (key === "custom") {
+          rootEl.style.setProperty("--font-reading", CUSTOM_FONT_STACK);
+          void ensureCustomFontLoaded();
+        } else if (f && f.stack) {
           rootEl.style.setProperty("--font-reading", f.stack);
           void ensureWebFont(key);
         } else {
           rootEl.style.removeProperty("--font-reading");
         }
+      }
+
+      /* ===== 自定义字体 / 背景图（v1.36 Zheng）：文件存 IndexedDB，
+         不塞 localStorage（字体几 MB、背景图压缩后几百 KB，塞主存档
+         会让每次 save() 序列化爆炸、配额被占满）。内存纪律：字体
+         只注册一份 FontFace、背景图只解码一张（object URL 缓存一份，
+         换图/删除时 revoke 旧的）。选择状态（名字/深浅）存 settings
+         随主存档走，文件本体在 IndexedDB，重启后按需懒加载。 */
+      var CUSTOM_FONT_STACK = '"XiaShuoCustomFont","Songti SC","STSongti-SC-Regular","STSong",serif';
+      var customDbPromise = null;
+      function customStoreOpen() {
+        if (!window.indexedDB) return Promise.reject(new Error("no-idb"));
+        if (!customDbPromise) {
+          customDbPromise = new Promise(function (resolve, reject) {
+            var req = window.indexedDB.open("xia-shuo-custom", 1);
+            req.onupgradeneeded = function () {
+              if (!req.result.objectStoreNames.contains("files")) req.result.createObjectStore("files");
+            };
+            req.onsuccess = function () { resolve(req.result); };
+            req.onerror = function () { customDbPromise = null; reject(req.error || new Error("idb")); };
+          });
+        }
+        return customDbPromise;
+      }
+      function customStoreOp(mode, fn) {
+        return customStoreOpen().then(function (db) {
+          return new Promise(function (resolve, reject) {
+            var tx = db.transaction("files", mode);
+            var req = fn(tx.objectStore("files"));
+            tx.oncomplete = function () { resolve(req ? req.result : undefined); };
+            tx.onerror = function () { reject(tx.error || new Error("idb-tx")); };
+            tx.onabort = function () { reject(tx.error || new Error("idb-abort")); };
+          });
+        });
+      }
+      function customStoreGet(key) { return customStoreOp("readonly", function (st) { return st.get(key); }); }
+      function customStorePut(key, val) { return customStoreOp("readwrite", function (st) { return st.put(val, key); }); }
+      function customStoreDel(key) { return customStoreOp("readwrite", function (st) { return st.delete(key); }); }
+      var customFontFace = null;
+      var customFontUrl = "";
+      var customFontPromise = null;
+      function registerCustomFontBlob(blob) {
+        if (!window.FontFace || !document.fonts || !document.fonts.add) {
+          return Promise.reject(new Error("no-fontface"));
+        }
+        var url = URL.createObjectURL(blob);
+        var face = new FontFace("XiaShuoCustomFont", 'url("' + url + '")');
+        return face.load().then(function (loaded) {
+          if (customFontFace && document.fonts.delete) {
+            try { document.fonts.delete(customFontFace); } catch (e) { /* 忽略 */ }
+          }
+          if (customFontUrl) URL.revokeObjectURL(customFontUrl);
+          customFontFace = loaded;
+          customFontUrl = url;
+          document.fonts.add(loaded);
+          return true;
+        }, function (err) {
+          URL.revokeObjectURL(url);
+          throw err;
+        });
+      }
+      function ensureCustomFontLoaded() {
+        if (customFontFace) return Promise.resolve(true);
+        if (!customFontPromise) {
+          customFontPromise = customStoreGet("font").then(function (rec) {
+            if (!rec || !rec.blob) return false;
+            return registerCustomFontBlob(rec.blob);
+          }).then(function (ok) {
+            if (!ok) customFontPromise = null;
+            return ok;
+          }, function () { customFontPromise = null; return false; });
+        }
+        return customFontPromise;
+      }
+      var customBgUrl = "";
+      var customBgPromise = null;
+      function ensureCustomBgUrl() {
+        if (customBgUrl) return Promise.resolve(customBgUrl);
+        if (!customBgPromise) {
+          customBgPromise = customStoreGet("bg").then(function (rec) {
+            if (!rec || !rec.blob) { customBgPromise = null; return ""; }
+            customBgUrl = URL.createObjectURL(rec.blob);
+            return customBgUrl;
+          }, function () { customBgPromise = null; return ""; });
+        }
+        return customBgPromise;
+      }
+      function pickFile(accept, cb) {
+        var input = document.createElement("input");
+        input.type = "file";
+        input.accept = accept;
+        input.className = "sr-only";
+        document.body.appendChild(input);
+        input.addEventListener("change", function () {
+          var f = input.files && input.files[0];
+          if (input.parentNode) input.parentNode.removeChild(input);
+          if (f) cb(f);
+        });
+        input.click();
+      }
+      /* 导入字体：先 FontFace 真加载验证（坏文件/不支持的格式当场
+         报错、不落盘），验证过再存 IndexedDB。cb({name}) 成功回调，
+         阅读器据此更新 settings。 */
+      function pickCustomFont(cb) {
+        pickFile(".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2", function (f) {
+          if (!/\.(ttf|otf|woff2?)$/i.test(f.name)) {
+            notify("请选择 ttf / otf / woff / woff2 字体文件");
+            return;
+          }
+          if (f.size > 32 * 1024 * 1024) {
+            notify("字体文件太大了（超过 32MB），换一个小一点的再试", true);
+            return;
+          }
+          notify("正在导入字体…");
+          registerCustomFontBlob(f).then(function () {
+            var name = f.name.replace(/\.[^.]+$/, "");
+            return customStorePut("font", { name: name, blob: f }).then(function () {
+              customFontPromise = Promise.resolve(true);
+              cb({ name: name });
+            });
+          }).catch(function () {
+            notify("这个字体文件加载不了，换一个 ttf / otf / woff2 再试", true);
+          });
+        });
+      }
+      function deleteCustomFont(cb) {
+        customStoreDel("font").then(function () {
+          if (customFontFace && document.fonts && document.fonts.delete) {
+            try { document.fonts.delete(customFontFace); } catch (e) { /* 忽略 */ }
+          }
+          customFontFace = null;
+          customFontPromise = null;
+          if (customFontUrl) { URL.revokeObjectURL(customFontUrl); customFontUrl = ""; }
+          cb();
+        }, function () { notify("删除失败，请重试"); });
+      }
+      /* 导入背景图：长边压到 1600px、JPEG 0.82（手机屏足够清晰，
+         解码内存只有原图零头），顺手算平均亮度决定正文字色深浅，
+         压缩后存 IndexedDB。cb({name, dark})。 */
+      function pickCustomBg(cb) {
+        pickFile("image/*", function (f) {
+          var url = URL.createObjectURL(f);
+          var img = new Image();
+          img.onload = function () {
+            try {
+              var maxSide = 1600;
+              var scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+              var w = Math.max(1, Math.round(img.naturalWidth * scale));
+              var h = Math.max(1, Math.round(img.naturalHeight * scale));
+              var canvas = document.createElement("canvas");
+              canvas.width = w; canvas.height = h;
+              var ctx = canvas.getContext("2d");
+              ctx.fillStyle = "#f6f1e7";
+              ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              /* 亮度采样：缩到 32x32 取平均，暗图配浅字、亮图配深字。 */
+              var dark = false;
+              try {
+                var sc = document.createElement("canvas");
+                sc.width = 32; sc.height = 32;
+                var sctx = sc.getContext("2d");
+                sctx.drawImage(canvas, 0, 0, 32, 32);
+                var px = sctx.getImageData(0, 0, 32, 32).data;
+                var sum = 0;
+                for (var i = 0; i < px.length; i += 4) {
+                  sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+                }
+                dark = sum / (px.length / 4) < 110;
+              } catch (e) { /* 采样失败按亮图处理 */ }
+              var done = function (blob) {
+                URL.revokeObjectURL(url);
+                if (!blob) { notify("这张图片处理失败，换一张 JPG 或 PNG 再试"); return; }
+                var name = f.name.replace(/\.[^.]+$/, "");
+                customStorePut("bg", { name: name, blob: blob, dark: dark }).then(function () {
+                  if (customBgUrl) URL.revokeObjectURL(customBgUrl);
+                  customBgUrl = URL.createObjectURL(blob);
+                  customBgPromise = Promise.resolve(customBgUrl);
+                  cb({ name: name, dark: dark });
+                }, function () { notify("背景图没保存上，本机存储空间不足"); });
+              };
+              if (canvas.toBlob) canvas.toBlob(done, "image/jpeg", 0.82);
+              else {
+                var dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+                var bin = atob(dataUrl.split(",")[1]);
+                var arr = new Uint8Array(bin.length);
+                for (var j = 0; j < bin.length; j++) arr[j] = bin.charCodeAt(j);
+                done(new Blob([arr], { type: "image/jpeg" }));
+              }
+            } catch (e) {
+              URL.revokeObjectURL(url);
+              notify("这张图片处理失败，换一张 JPG 或 PNG 再试");
+            }
+          };
+          img.onerror = function () {
+            URL.revokeObjectURL(url);
+            notify("这张图片打不开，换一张 JPG 或 PNG 再试");
+          };
+          img.src = url;
+        });
+      }
+      function deleteCustomBg(cb) {
+        customStoreDel("bg").then(function () {
+          if (customBgUrl) { URL.revokeObjectURL(customBgUrl); customBgUrl = ""; }
+          customBgPromise = null;
+          cb();
+        }, function () { notify("删除失败，请重试"); });
       }
       function getDevice() {
         var id = "";
@@ -1946,6 +2193,8 @@
         images: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
         fileDown: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>',
         minus: '<path d="M5 12h14"/>',
+        play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+        pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
       };
       function icon(name, size, sw) {
         return '<svg width="' + (size || 22) + '" height="' + (size || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON_PATHS[name] || "") + "</svg>";
@@ -8248,7 +8497,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
       }
       window.__tabsLoaded = false;
       function ensureTabs() {
-        return window.__loadSplitScript("tabs", "/tabs.js?v=7eddfde98918", function () {
+        return window.__loadSplitScript("tabs", "/tabs.js?v=8a7661e925ff", function () {
           return typeof renderShelf === "function" &&
             typeof renderDiscover === "function" &&
             typeof renderSourceManage === "function" &&
@@ -8968,7 +9217,41 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
            远山松树飞鸟，图固定在阅读器根层不随正文滚动，
            底色同图米黄，图没加载出来也不白闪。 */
         antique: { bg: "#f4ecdb", text: "#3d2f23", dim: "#9a8a72", label: "仿古", img: true },
+        /* 自定义背景图（v1.36）：底色/字色按导入时算的平均亮度
+           二选一（见 readerThemeOf），图本身固定在根层。 */
+        custom: { bg: "#f6f1e7", text: "#2b2118", dim: "#8a7a63", label: "自定义", img: true, custom: true },
       };
+      function readerThemeOf(settings) {
+        var t = (settings && READER_THEMES[settings.theme]) || READER_THEMES.paper;
+        if (t.custom && settings.customBgDark) {
+          return { bg: "#1c1a17", text: "#ece5d8", dim: "#a89c88", label: t.label, img: true, custom: true };
+        }
+        return t;
+      }
+      /* 根层背景统一入口：仿古走 CSS 类图、自定义走 JS 写
+         IndexedDB 压缩图的 object URL（只解码一张），其余主题
+         清掉内联图。图没加载出来时根层是主题底色，不白闪。 */
+      function applyReaderRootBg(root, settings) {
+        var theme = readerThemeOf(settings);
+        root.style.backgroundColor = theme.bg;
+        root.style.color = theme.text;
+        root.classList.toggle("theme-antique", settings.theme === "antique");
+        root.classList.toggle("theme-custom", settings.theme === "custom");
+        if (settings.theme === "custom") {
+          if (customBgUrl) {
+            root.style.backgroundImage = 'url("' + customBgUrl + '")';
+          } else {
+            root.style.backgroundImage = "";
+            ensureCustomBgUrl().then(function (url) {
+              if (url && root.isConnected && app.state.settings.theme === "custom") {
+                root.style.backgroundImage = 'url("' + url + '")';
+              }
+            });
+          }
+        } else {
+          root.style.backgroundImage = "";
+        }
+      }
       function isImageLine(line) { return /^https?:\/\/\S+\.(?:jpe?g|png|webp|gif)(?:\?\S*)?$/i.test(line.trim()); }
       function renderReader(route) {
         var ref = route.ref, info = route.info;
@@ -9081,15 +9364,13 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           var rp = JSON.parse(sessionGet("novelreader.readerPos") || "null");
           if (rp && rp.key === key && rp.index === route.index && typeof rp.ratio === "number") restoreRatio = rp.ratio;
         } catch (e) { /* 没有位置存档就用阅读进度 */ }
-        var theme = READER_THEMES[settings.theme] || READER_THEMES.paper;
+        var theme = readerThemeOf(settings);
 
         var root = el('<div class="reader-root"></div>');
         /* 保活 Worker 的在屏标记：引擎长闲置回收查它，阅读器
            在屏绝不因闲置 terminate（见 scheduleEngineIdleRelease）。 */
         window.__readerRoot = root;
-        root.style.backgroundColor = theme.bg;
-        root.classList.toggle("theme-antique", !!theme.img);
-        root.style.color = theme.text;
+        applyReaderRootBg(root, settings);
         var scroll = el('<div class="reader-scroll"></div>');
         root.appendChild(scroll);
         var chromeTop = el('<header class="reader-chrome-top"></header>');
@@ -9373,6 +9654,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           /* 退出正文时全量存档延到切页动画后空闲落盘：同步 save()
              压在返回帧上，返回书架那一刻就闪一下。位置小存档
              立即写，进度内存里已是最新，书架显示不受影响。 */
+          stopTts();
           flushReaderPos();
           scheduleFullSave(450);
           saveUiSession({ reader: null });
@@ -9392,9 +9674,13 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           Object.keys(READER_THEMES).map(function (k) {
             var t = READER_THEMES[k];
             return '<button type="button" class="rs-btn rs-flex" data-set="th-' + k + '" style="background-color:' + t.bg + ";color:" + t.text +
-              (t.img ? ";background-image:url(data:image/webp;base64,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),url(/antique-bg.webp);background-size:cover;background-position:center right" : "") +
+              (k === "antique" ? ";background-image:url(data:image/webp;base64,UklGRiIXAABXRUJQVlA4IBYXAAAQiQGdASoMA5gGPpFEnU0lqqmloHCIqVASCWlu/EsXuaEVPNk7ucwHi/qKY9zJ34R/8vVn74ajPc8x2/beYaAAARG/Pkg+wIwo/z5IP58kH8+SD8eOxbMBLuaL3dXtNWbpEnIjlAO78ev9UFL2bjxzp4/sHqpCox8kH+ZSj0kjvJl2BmVHMZmWUCnyyBFAGCDtmesXGQpJU3FdM3IXWy+UFhLly8dpTxQ4+Zi4wWWZaCtNBJR/ovsf58kIHM8/dVex0BxKAxQ/KvKI8E2valetdEmNuiTG3SHsO3lM0GbDohnyb/vpJje6/OI93vFEkH8+SD+6o4O0uwBh6qr5pn/7gwO6cfJB0kf58kH8+rUVbysA8A7D1SMj6RFVOP2bCPdUIqr1rokxuBmDRlOKD/yETJtPA7OLEJpNNj7XRO1qPd1etdEmRbClLXBRzjjpgpUllA/lxYEUBRi9cx7ur1rokxt0T/5t6RUhCDOAQZlyctM0GUQ0VkxT5C6MhSSj/PkhAG1rfKdQgby80q8wDStGeSJXR3F0AKq9a6JMbdEmNz03V9WvOOlLC/swRTszRPCH8+SEjCqvWuiT/lvBceUjc8mJFswGt3eA2A2rNlBt0SY26JMbnpy5Rdb4tLjH1NgvH4xVvvQyT8rtUKpR7ur1rokzLmOiIsip+gAQd0mUPtdmFgDtdhdk2xKkAKq9a6JMbdEmNz03QzvwcBh80nshAta5jCet93aWPd1g2bUe7rEoFQKfFDrmCYCgl8AwPaD47V+3pmD9Xj0kf58kIrPu6vWyz9YFlsUl2yCsCCr+xX/9FDu+G1mNA0bdEmNuiTG3RHz5IjdPmyiuOVrOmaQBa4SIvsfvel3rXRJkWSD+fJB+XAK38e6kFkx7aCe1R29JvCP38AYm1Hu8rGBRkKSUeloPVR00lRgBAw4Izg69aMF2NCQNRlExFeBk1rmQK9a6JMa6OEwJQAaMAXhkCi/NsD1YOgAVbagxM7zAGyY26JMbdEmNuiTG5ZkGntSU9nDSPPCREN8hvIDq+pwChB3DLmBWexkKSUf58kH8ps+IuwQrpHYRQdYFC41O2iwIMGt8WmEysbdEmNuiO8fJB/Uw2nuatMQECBY2miwANw39a81C7SSfb0tjjbo4KmDokxtowT4rDp+pPg73qlmj0ilKfio93V610SY26JMcER67UIlw+9lVZqAfkAHroRRdCAEbU5ACTZUyk48iApR/nyQf0LrXRhd5pKydZLIC7fZK3cqHncMSwCK7M8xoDMxBOz4W8QSjso4+SD+VYKU8ZCkl7Skg17yXW7OjrP+S2UQKRD0EweVTxsUNfPkg/nyQfz5IRWgGzBo4QmdrzJoJA9tUDDsCUYb9LFcfmMvOI+h8+SD+fJbpRxzeSKchtjn9w9cm5yuZGKsFJKP8+SD+fJB/PiTWs6rXg2jIbMXLDAOKv9r1mjunHyQfz5IP6CFf+Zjhq3Vvl+7eAb0RSM15p4+SD+fJB/PkhAoXNW7svdT/YMr38DOe7q9a6JMbdEmNuiSzTz/s2YZCtlPr3cZe84j5JEmNuiTHiVU+3E2d8ruhBCKz7ur3INZHu6vWuiTFLCBahg3UnFZvDW0Euvaj3dXrXRJjbojzVgC6hFVetDrIW0aMvYOjbokxt0SY26JMbdEmNuhnB1Xva9a6N6dpIP58kH8+SD+VYJDOI+FTo3Tj5IP6L7H+fJB/PlC9E7Wo5L5+VD/dZR/nyW6Ue7q9a6JSRulh9qsLo2iknQblXdvgNuiTG3RJjbokxtzQbVrdqTE6Shpman0OGCgg/nyanrokxt0SY1tugVK2TWuiSv051jQTBtwu9ultRH8pCBD7Ej/XwTG3RJjbyR7LT6hFk7c5dcazSYGhvaptKtks5vXrGQpJR/nyQfz5FQb2B8F+8JxhM9alcLH1fTwihipR7ur1rokxt0Us31zrzF+YF7RFvDtVAxR8VhHu6vWuiTcX84j3dXrOOPd1Oxh0+IFmfeswEgdPu5V3nEe7q9a6JMbdEmNuhdAYIJftN+N5K4LQak88bdEmNuiTG3RJjboZJUAqc/zfTgSQEwAODPXmjIUko/z5IP5V5QJfPkUXjFzwzTmDQBuzAtwlY38qwUko/z5IP5970+WSEhnce41duZHDAwGOJlg049na8MABLH+eU+jHEe7q9a6JMbdDN1L8Yu61+38KgxBMpIuuJKkeI8Wo0PlV+HY/z5IP58kIHRZwDGYcT2SZQQbXi8xeVmIlkt0bIF8Ne6oRVXrXRJjbpb/bvMpQ/cce6kbWZxkKLtcEwhg0ctjjbokxt0SY27vBB/PiTWuYME8UYwA1vypU/oPf0PdQB6qVd6LNR/nyQf0X2P8+rOP5sc+nnUwXL3znG/lWCklH+fJB/PkhAoXjPnEcVrY38vCUM8PCICByTH23P8UyoTF4VBuiXEy84j3dXrOVmLj2vWaFZTWzRiUw8X8YCRUbMivODka0QUzOacH8+SD+fEXtrriVwotL8qvBBwLx0Xu6uuKUfJIkxt0SZ2dEmNuZ/suCDgOGoInqUbOwZ7O1IILHu6n21610SY26I9Gkxt0SYnl2Zf2dZ/JgZMoAlZOWIy8w4g/nyQfz5H/FfwGs44CXDFojcdMDINubMbJK/gJXSTdUqEEHPx3TjynjboncW37211chOoCDgxtCQ3D9M7/OK7ZrKSU7B0M3dXrXRSS13YDbmSe1CmsgaSE9vgoehw+Kq+jF8f58kH9C610SY26Kv8P4BAB3MB8Gms48nZy2Ax8kr+Qkxt0SZ2dEmKKwuh0ScccInk1mAnUvpN2qRaZYlxba9yBOPkg/nyKhyFKFg3WS1upFjvOOUwjunHyQfz5IP58oXopJa6Gbp+IN8sMB1JfIo0mXfoI83JGA6EavvwGtdEmNuiklrokx0UysBDi+ZwxXURxvEiPboiYov9JtR8kiTG3RJjbmiMfEXtwF/5fXe8AngQ6ZSeoKwDTp4+RUG7BWXnEe7q9a8kn/I9c6gZX4wQQWNEWABq0kxLNGcXuNuiTG3RJjbolKdc0RiqqI1CGPOEDjR+4ttUT5kblgSaEVV610SY26JMbcz/rhaCQ2Botwyw+tQb6TMWDcUnP2IWyekrfBG3RJjbokxt0SY26JMbcykKE1L6WrpVcNRo6CKq9a0YJKP5ZIUko/z5QvSIy9I/M03JudOw9IUKG6bNQ3XhM0Zkd90M6r9qBacfJB/Pkf/u0/0GOBJga+k0bAS/qczZ1jeMHh4ij3dXrXRJjboj2XAY4pIGDAgwVmPhY0H5CVXxEAd1rokxt0SY26JMbdEmXYCwfRtGG9Rifjs7UkBgDKy60CnfRyEx2OklH+fJB/Pkg/nyQg3l1sw4gYyIgCWJJpOBkS+fI//dEmNuiTG3RJjby1+xRX78Bc24LAAg8Lfdc61zQRVXrXQzd1etdEmPE2mng0PTHvwB4WikIToNfPkg/nyQfz5IP58kH91MCoDAGXZtGJr5hxKd0SP8+TXGbPR++cfJB/mHYZLl0QTJ2lsxmHIj3ejl5xHu6vWuiTG3RSMoUVsJlywAjfzieKwj3dXrXRJjbokxt0iTkW7n0v0vXCNTzjgLBKP8+SDpI/z5IP59Y2BaauAeZhXJyZuqEVV610SY26JMbdEmX2birBugIkf/uaCKq9a6JMbdEmNuiTFdG6cfJb0Q/ozRZCklH+fJCKz7ur1roj2WvWtF3MXzZl2BacgjtLziQujIUko/0X2P8+SE7y4oQS/BG3RJjbokxt0SY26JMbdEmNs7e2M7SQfz6F81IBiEmNuiTFLCPd1vGpmHEe7lXeYcQfz5IP58ioN0SY26JcTMD0H8qyO1O6fXmc5Wfd1e0yQfz5IP5VgqVBIJKP9C1v5cRWJ7JR/nzcnEe7q9OJmXZe9Cq9NjQ/Jdxt0SY3Avmnj5IP58Sa2XHOK6q8OzzdcbdEmNujC58kH8+SD+VYz8W7nyQndkl8+SK7/nsnEdOPkg/nxF7kdDP2Pd1fPJKU+lNmat1hd19GXm/SHQFKOUwqr7F0SWPnEOYsCNbbz6McR6/oshvLXtMktj53+1ID8/se7lZq4qrrCaVrVXFfWWvWuidrPStjjbtPhyVgBfK0d/VmXoCuSsGYHpfse1oD3dZQj8FA3bvJY+bz2IfXH60FO/2KB0Wg1Qiy+IUPETTkhq0L1GUW5b/KZ5AA/vvj9L/e/afjvl9TbG1JfyUlm35FFeod+43X6zMFOIBNlHiuneHLbzQ+8mh2tD23iiW60U536lNnn3kq4+VCc5rlJDIVJXQQ5Kss9Ub2zya8l3K+qNN96hrTU0GJS6+xp1/usylDTWsSIUY/0fiAsSFSFIRWZzwHqyo0bdwRuzLT1KCbU5nehglGgEHLjHQkRBxXw6kmjAcJhDLCodYMvfhYzEuCXXfzGMN4eXPjx4/lvCnRlyr30uIiiDTJD4rCu/HsFxuzGykPro8C/WTBYDBslhMpM7/fNTdmCXGa2KEyGhENPzn+njFvwRpD3FrCMWT63S3ChXcvLxNpzNysvrrqIaP15PB0atAnjRRh+XggR1xH1gcBvw7WvnqxhHQLkN1haR+NL3UcBuDHWZ3BEYhMycgkWNbm1DSLZM+g619YiowqHNYeOVPDlKRfTDK9ECRSiKikBcwh8wyWUQVnB4O0Vsn1ZcAKaVqo3R5CJwGyaiIhWv2E8OAeryEdPHa3a1791xzQG7SrBjzGEdP391N9aO2FAXUYpSLANka7RwhuMASEqAV+UboyZoVxzLpy/DFrZ0IkTt4wH3nEBZRfr5KyzBzFLJhsgr8quLCA5cKY8syu/wac+H36HYYjI/JFI8ZyBwS9LwfY0Mbi/WyOnmVlYBYDNLVP63kRchT3zhoy+KGBltYkLICwC90P4KGxVQn/h8EEEbmRD2wFBd0ZjP1AupyocW1FVQCcfbGFxWwxbweHXWWJgAjbp6eq8IFTwKXRWVgtGxZ39w1o7jj0HjZ4x4s8sE4PPdG5MJ77wjr4HD/1rLaNucdRqDbV2BwcPWo3lKwWgfledP80W3FawU1Q9PI5nk96Zgt75QgxUZGaS6IZbS533bKxAhPYKSDuXU19QzisWqllzVZPhfykGkMrboMQMXJXazj5M60eBz6VqV3xOQHJv4eMqf/iZRLB8TPh6UM2RJURFNKuDgmYVu9VxTXgON8hsQDjCP1gsZ1dW3XuFJewpuHPn8fAM6TPE9n4vQIWwKSTZA0NgjoLryO0gJUrT369Lfv0zO/1yIBEVB2ycoP4cD4WIJMI2YQlQQO7Ewk8o1CPsqnG/V3mEOZU0gU9BgMN/xTeEjkSePacK6XHEvzT9PGMntaLEfSnGiFFC93Sm1s4AAt5AeANoPniDNZAidS9j9/BxB/AduMK5y1d5P0G7lj9HKED6aO2tX7XGw//k6Dvqkf4Xm74E+8h4adcDfjJY2rh0JoBNx/kfrcjauTVHKr1K36S9JvOj0BASkzXtcOgV0Pts9gn8lqGaODs5D+AevSt6MgNITEJ8GDLY50yLrm0Vyep7GLa5Z+nXghQ3+MGGkLpzn5vgS+ry1fXsCsI7lThCkXTgfCGQLVVvBjj6KDyPXRajMwP8fMNdGUzPUmT1UhNwZfFeUUXmsG1bAdL7Kk6vFIvKOKZvB7ZZvKWtRtUjnrxBhjxV8r5XXpcDR22as3rpNMFx/W8gSvqBU310CeEt3uuikS4hQLt5mY0ylQcIlPBEw7+pBXRlZ3xK1qAlvAMZ0XiAlYAUegO/m9KvcCAjitYrgMXfUyv6wuSxtKZJeabaZA95hrHKMel0T7Fl4BUNu+pfdeoHhUax8X6D7sILQd1OSuFU+Bf6QZmQwo1je46olPOAAB7+CoButVdyUvnkgF4Cu5/8A0D1eW3qgA8yzdmxLilcAAzS+a3MhWgzyZwHmjhtMaoBzPAFOsIAVhXyL/+RRx5R3FRm5vC1i+eAHC6RTyKDkP6x44VHU9OrS8O9mxnwCIbwn2Sy+5GUGCLBowLVXx0avNWO3yAOTKfklfxweMyfz4D9XCgcQPZWS7+Z0hD8yCoIkiL5jiVI1BUgr8VDNimZ1Hry+whEUdjjMN25bBy3z31h8dQORpbBv9DxOoGsJq4QAGm9jSA0u7a5eN8G0E825Ccn332sfvjQrhYttRCgS5wnQ8S9jGSHt7NRROeIlSrreQWwTPQIfLuGz+uKhHy0+8vbXXyZlyREu0ySo34YMmQJP1rY8nzGe4Az3HqXXgGaoM33yXIGUhOgxOjB+CCBjN4xTuCPJQp/CW2IX7OMZ5rgThkwEf1JV9BUIu5VZExSq0FWZVPz0GIfOpUzSpL54+suE407ozT+kaCeWttAno4zJUuZBN5KdEG/FUD/U8jTGzxBuWVq2oSdGSYPALOgFULNyx9VMGQN9ZlttSUvX20rzqLveXEOxZbeCy9tnLat2aY1siA4B+LCjBXqdgis7OgcouytSW2pYsn6O40RV4wWTVpnn+W0KE1egBG8D9Jg8Cpi+YFsX245UHWqhLco6WIL8AHPUdgOoBk1WNkc8daly3Fzmn2HCVcAAKvbsRx8y6o5irGhnUGm5lncVcXwO016ahq6H4IBTxN+Hk7ldgSsWuMj9cqIrZ65NFfSvL7cFFkby95PFMnOzGuSfoweNOdMGjXt9KItC+QSSg0+vBsZLTe450V7iNsmifnD6YOvL5J1dsVgQWoBTigUt3Zr1Kz/0WE0cFwJ6Vj8EqbAwnjBzlVHTDMHKBHial8kSgsU9eeu808JMeTW6LgpGThESppHi19zNXBjODsr2r7dcoR2+CFltAXjjd+jypj9/fo9aToI96ZAgWAsJf9OLGRMKVqBJjscjFz80p5f+AlfeffVYz2Caznw0A/Zs0vQB5emgUy6fKkRyVbHZ6m+H/VgDHk94B8mUgtoos0WzEnu3XXyqLadmg/QH3waipEa9VKnTlgAEr/mxn8faMblwnc/lT3Hrj2MP/yh51QexRMpC/jqCTK2QDxK7/r85NRgwMuM4C13SXWRhQIg/kRHzCwiDi50ty0Dn0HhT2bq1gD12eXIncDn21chPWpj/2q2L6JePRgEnYgTZBZw5iH0ZdLPbfPyAlbVeeRRQIoJHITVINhB/+4YhqAuKTwaV4CENalIe0Cv0y0vXRuXkrwT86MZX9yGrFU+jnSz/DHiQyZvvbrWxsvOj/ns7Fsqs+8Bp0kN1GNItiLOWAzS0Sq411wTBAII7/QvFYPBmMOfbuFFeZlY2OeKpAZQO906jyChItlGo8B4FwExcL4NCIRP3T/EizoVpG5z6hmc1XBuUOt9t1LQ91fjWO3ns+MjvUZZRgAqwuSEaqyjr7CsdLXC7X1HLplMCaIKm3ol26/FnqH+1330hvyAQ5OO/ZfiKXdM0hMbth17rYS0tIAjUaDq4l70d1LATN0sgGTVHEoXx04Xr8iTbhtrQQFNxKN4PdW87PAAtb/Uk2euZtdooivaKkPmtMrXfOtgrALftUp5MRXZrzkDQ9WAEB3SccS4DqHN0k+HmlAAFPcHN4QIP04hp6rrDBHWnfD2nABXEttqZCBRlptPyH/xMpuAUD+qhQR0DxOwEA6olef9kp4JEs0Mn2K+gdbzStc7EmSfsXwUVH6480/X+pfIIHxZyHNsXqpLYERn0GM8JlRVO9kquPfLv4xvv38poF50YRrUGp8ejwAjbfDocN0N/EZF8Q+YdQY25rjZgaSi7d6U/qeAMLKLWmYsOYXklyw8hXxoRFkABf6T5lmgALQYn0+FIEOQIuGjX5QcLoZwetZHPlwxrOYJLgffJKca6RH7cD01AQxb1es4s5Ac0JdVtehs27CNMGHNDlg9f9wggq+wgc82kN7+1sfAAA=),url(/antique-bg.webp);background-size:cover;background-position:center right" : "") +
+              (k === "custom" && customBgUrl ? ";background-image:url(&quot;" + customBgUrl + "&quot;);background-size:cover;background-position:center" : "") +
               '">' + t.label + "</button>";
           }).join("") + "</div>" +
+          '<div class="rs-row"><span class="rs-label">背景图</span>' +
+          '<button type="button" class="rs-btn rs-flex" data-act="import-bg" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></button>' +
+          '<button type="button" class="rs-btn" data-act="delete-bg" style="padding:0 14px;display:none">删除</button></div>' +
           '<div class="rs-row"><span class="rs-label">翻页</span>' +
           PAGE_MODES.map(function (m) {
             return '<button type="button" class="rs-btn rs-flex" data-set="pm-' + m.key + '">' + m.label + "</button>";
@@ -9413,7 +9699,11 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           APP_FONTS.map(function (f) {
             return '<button type="button" class="rs-btn rs-flex" data-set="af-' + f.key + '"' +
               (f.stack ? ' style="font-family:' + esc(f.stack) + '"' : "") + ">" + (f.key === "system" ? "默认" : f.label) + "</button>";
-          }).join("") + "</div>" +
+          }).join("") +
+          '<button type="button" class="rs-btn rs-flex" data-set="af-custom" style="font-family:' + esc(CUSTOM_FONT_STACK) + '">自定义</button></div>' +
+          '<div class="rs-row"><span class="rs-label">字体文件</span>' +
+          '<button type="button" class="rs-btn rs-flex" data-act="import-font" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></button>' +
+          '<button type="button" class="rs-btn" data-act="delete-font" style="padding:0 14px;display:none">删除</button></div>' +
           '<div class="rs-row"><span class="rs-label">字重</span>' +
           '<input type="range" class="rs-slider" data-role="fw-slider" min="300" max="700" step="10" value="' + fontWeightValue(settings) + '" aria-label="字重，细到粗">' +
           '<span class="rs-fw-val" data-role="fw-val"></span></div>' +
@@ -9422,9 +9712,23 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           '<button type="button" class="rs-btn rs-flex" data-set="pr-on">开启</button></div>' +
           '<div style="font-size:10.8px;line-height:16.2px;opacity:.65;padding:1.8px 0 3.6px 61.2px">开启后段落旁显示评论气泡，点气泡看该段评论。支持番茄小说、QQ阅读、晋江、七猫、书旗、半夏、塔读。</div>' +
           "</div></div></div>" +
+          /* 听书控制条（v1.36）：常驻底栏高度动画展开，播放/暂停/
+             停止/语速/音色都在这里，工具栏 DOM 不重建。 */
+          '<div class="tts-wrap"><div class="tts-clip"><div class="tts-bar">' +
+          '<div class="tts-row"><span class="rs-label">听书</span>' +
+          '<button type="button" class="rs-btn rs-circle" data-tts="toggle" aria-label="播放或暂停听书"></button>' +
+          '<button type="button" class="rs-btn rs-circle" data-tts="stop" aria-label="停止听书">' + icon("x", 15.3) + "</button>" +
+          '<span class="tts-status" data-role="tts-status"></span></div>' +
+          '<div class="tts-row"><span class="rs-label">语速</span>' +
+          '<input type="range" class="rs-slider" data-role="tts-rate" min="0.5" max="2" step="0.1" aria-label="听书语速">' +
+          '<span class="rs-fw-val" data-role="tts-rate-val"></span></div>' +
+          '<div class="tts-row"><span class="rs-label">音色</span>' +
+          '<select class="tts-voice" data-role="tts-voice" aria-label="听书音色"></select></div>' +
+          "</div></div></div>" +
           '<nav class="reader-nav" aria-label="阅读控制">' +
           '<button type="button" data-nav="prev">' + icon("chevronLeft", 14.4) + " 上一章</button>" +
           '<button type="button" data-nav="toc">' + icon("list", 15.3) + " 目录</button>" +
+          '<button type="button" data-nav="tts" aria-expanded="false">' + icon("headphones", 15.3) + " 听书</button>" +
           '<button type="button" data-nav="settings" aria-expanded="false">' + icon("sliders", 15.3) + " 设置</button>" +
           '<button type="button" data-nav="next">下一章 ' + icon("chevronRight", 14.4) + "</button></nav>";
         var rsWrap = chromeBottom.querySelector(".rs-wrap");
@@ -9438,18 +9742,34 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         var navPrev = chromeBottom.querySelector('[data-nav="prev"]');
         var navNext = chromeBottom.querySelector('[data-nav="next"]');
         var navSettings = chromeBottom.querySelector('[data-nav="settings"]');
+        var navTts = chromeBottom.querySelector('[data-nav="tts"]');
+        var importBgBtn = chromeBottom.querySelector('[data-act="import-bg"]');
+        var deleteBgBtn = chromeBottom.querySelector('[data-act="delete-bg"]');
+        var importFontBtn = chromeBottom.querySelector('[data-act="import-font"]');
+        var deleteFontBtn = chromeBottom.querySelector('[data-act="delete-font"]');
         chromeBottom.querySelectorAll("[data-nav]").forEach(function (b) {
           b.addEventListener("click", function () {
             var act = b.getAttribute("data-nav");
             if (act === "prev") go(index - 1);
             else if (act === "next") go(index + 1);
             else if (act === "toc") openTocSheet();
-            else if (act === "settings") { showSettings = !showSettings; saveReaderUi(); paintChrome(); }
+            else if (act === "settings") { showSettings = !showSettings; if (showSettings) tts.open = false; saveReaderUi(); paintChrome(); }
+            else if (act === "tts") toggleTtsPanel();
           });
         });
         setBtns.forEach(function (b) {
           b.addEventListener("click", function () {
             var s = b.getAttribute("data-set");
+            /* 还没导入过就点「自定义」：直接打开文件选择，导入成功
+               自动切过去，不让用户对着没图的自定义主题猜。 */
+            if (s === "th-custom" && !settings.customBgName) {
+              pickCustomBg(function (rec) { applyCustomBgChoice(rec); });
+              return;
+            }
+            if (s === "af-custom" && !settings.customFontName) {
+              pickCustomFont(function (rec) { applyCustomFontChoice(rec); });
+              return;
+            }
             if (s === "fs-") settings = Object.assign({}, settings, { fontSize: Math.max(14, settings.fontSize - 1) });
             else if (s === "fs+") settings = Object.assign({}, settings, { fontSize: Math.min(30, settings.fontSize + 1) });
             else if (s.indexOf("lh-") === 0) settings = Object.assign({}, settings, { lineHeight: Number(s.slice(3)) });
@@ -9478,6 +9798,56 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
               var mode = PAGE_MODES.filter(function (m) { return m.key === settings.pageMode; })[0];
               if (mode) notify("翻页方式已切换为「" + mode.label + "」：" + mode.hint);
             }
+            paintChrome();
+            applyBodyStyle();
+          });
+        });
+        /* 自定义字体/背景图导入与删除（v1.36）：文件存 IndexedDB，
+           settings 只存名字与深浅；删除时若正用着就退回默认。 */
+        function applyCustomFontChoice(rec) {
+          settings = Object.assign({}, settings, { appFont: "custom", customFontName: rec.name });
+          app.state.settings = settings;
+          save();
+          applyAppFont("custom");
+          notify("正文字体已切换为「" + rec.name + "」");
+          paintChrome();
+          applyBodyStyle();
+        }
+        function applyCustomBgChoice(rec) {
+          settings = Object.assign({}, settings, { theme: "custom", customBgName: rec.name, customBgDark: !!rec.dark });
+          app.state.settings = settings;
+          save();
+          notify("阅读背景已换成「" + rec.name + "」");
+          paintChrome();
+          applyBodyStyle();
+        }
+        importFontBtn.addEventListener("click", function () {
+          pickCustomFont(function (rec) { applyCustomFontChoice(rec); });
+        });
+        deleteFontBtn.addEventListener("click", function () {
+          deleteCustomFont(function () {
+            var patch = { customFontName: "" };
+            if (settings.appFont === "custom") patch.appFont = "system";
+            settings = Object.assign({}, settings, patch);
+            app.state.settings = settings;
+            save();
+            applyAppFont(settings.appFont);
+            notify("自定义字体已删除");
+            paintChrome();
+            applyBodyStyle();
+          });
+        });
+        importBgBtn.addEventListener("click", function () {
+          pickCustomBg(function (rec) { applyCustomBgChoice(rec); });
+        });
+        deleteBgBtn.addEventListener("click", function () {
+          deleteCustomBg(function () {
+            var patch = { customBgName: "", customBgDark: false };
+            if (settings.theme === "custom") patch.theme = "paper";
+            settings = Object.assign({}, settings, patch);
+            app.state.settings = settings;
+            save();
+            notify("自定义背景图已删除");
             paintChrome();
             applyBodyStyle();
           });
@@ -9549,6 +9919,399 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           });
           sl.addEventListener("change", function () { save(); });
         });
+        /* ===== 听书（v1.36 Zheng）：系统 speechSynthesis 中文朗读
+           当前章，逐段读、长段切句（iOS 长 utterance 会中途停），
+           读完自动进下一章续读，高亮当前段（Custom Highlight
+           Range 上色，零新增 DOM；不支持退整块淡底）。iOS 必须
+           用户手势启动：只在点「听书/播放」时同步 speak 第一句
+           解锁，之后自动续章才被允许。退出阅读器/手动跳章停止。
+           内存纪律：不增节点（控制条常驻底栏），只留当前章段落
+           数组一份引用（paraDataByIdx 已有，不复制正文）。 */
+        var ttsWrap = chromeBottom.querySelector(".tts-wrap");
+        var ttsBar = chromeBottom.querySelector(".tts-bar");
+        var ttsToggleBtn = chromeBottom.querySelector('[data-tts="toggle"]');
+        var ttsStopBtn = chromeBottom.querySelector('[data-tts="stop"]');
+        var ttsStatus = chromeBottom.querySelector('[data-role="tts-status"]');
+        var ttsRateSlider = chromeBottom.querySelector('[data-role="tts-rate"]');
+        var ttsRateVal = chromeBottom.querySelector('[data-role="tts-rate-val"]');
+        var ttsVoiceSel = chromeBottom.querySelector('[data-role="tts-voice"]');
+        var tts = {
+          open: false, on: false, paused: false, advancing: false,
+          idx: -1, para: -1, lines: [], parts: [], part: 0,
+          gen: 0, watchdog: 0, lastTouchAt: 0, hlChunk: null,
+        };
+        function ttsSupported() {
+          return typeof window !== "undefined" && "speechSynthesis" in window &&
+            typeof SpeechSynthesisUtterance !== "undefined";
+        }
+        function ttsVoices() {
+          if (!ttsSupported()) return [];
+          var all = [];
+          try { all = window.speechSynthesis.getVoices() || []; } catch (e) { all = []; }
+          var zh = all.filter(function (v) { return /^zh/i.test(v.lang || ""); });
+          return zh.length ? zh : all;
+        }
+        function paintTtsVoices() {
+          var voices = ttsVoices();
+          var cur = settings.ttsVoice || "";
+          var html = '<option value="">系统默认音色</option>' + voices.map(function (v) {
+            return '<option value="' + esc(v.voiceURI) + '">' +
+              esc(v.name + (v.lang ? "（" + v.lang + "）" : "")) + "</option>";
+          }).join("");
+          if (ttsVoiceSel.innerHTML !== html) ttsVoiceSel.innerHTML = html;
+          ttsVoiceSel.value = voices.some(function (v) { return v.voiceURI === cur; }) ? cur : "";
+        }
+        if (ttsSupported() && window.speechSynthesis.addEventListener) {
+          window.speechSynthesis.addEventListener("voiceschanged", function () {
+            if (root.isConnected) paintTtsVoices();
+          });
+        }
+        function paintTtsBar() {
+          ttsWrap.classList.toggle("tts-open", tts.open);
+          ttsBar.style.borderColor = theme.dim;
+          navTts.classList.toggle("tts-active", tts.on);
+          navTts.setAttribute("aria-expanded", String(tts.open));
+          ttsToggleBtn.innerHTML = icon(tts.on && !tts.paused ? "pause" : "play", 15.3);
+          ttsToggleBtn.style.borderColor = theme.dim;
+          ttsStopBtn.style.borderColor = theme.dim;
+          ttsVoiceSel.style.borderColor = theme.dim;
+          var rate = Number(settings.ttsRate) || 1;
+          if (document.activeElement !== ttsRateSlider) ttsRateSlider.value = rate;
+          ttsRateSlider.style.setProperty("--fw-pct", ((rate - 0.5) / 1.5 * 100) + "%");
+          ttsRateVal.textContent = rate.toFixed(1) + "x";
+          if (tts.on) {
+            var ch = chapters[tts.idx];
+            ttsStatus.textContent = (tts.paused ? "已暂停 · " : "正在朗读 · ") +
+              ((ch && ch.name) || ("第 " + (tts.idx + 1) + " 章")) +
+              (tts.lines.length ? "（" + (tts.para + 1) + "/" + tts.lines.length + " 段）" : "");
+          } else {
+            ttsStatus.textContent = "点播放从当前屏开始朗读";
+          }
+        }
+        function toggleTtsPanel() {
+          if (!ttsSupported()) {
+            notify("这台设备不支持系统语音朗读，听书用不了", true);
+            return;
+          }
+          tts.open = !tts.open;
+          if (tts.open) {
+            showSettings = false;
+            saveReaderUi();
+            paintTtsVoices();
+            /* 点开面板就顺手开始读（用户手势内同步 speak，iOS
+               才允许发声）；已经在读则只展开控制条。 */
+            paintChrome();
+            if (!tts.on) startTts();
+          } else {
+            paintChrome();
+          }
+        }
+        function ttsChapterLines(idx) {
+          var data = (typeof paraDataByIdx !== "undefined") ? paraDataByIdx[idx] : null;
+          if (data && data.lines && data.lines.length) return data.lines;
+          var text = "";
+          if (idx === index && currentText) text = currentText;
+          else if (sectionTextCache[idx]) text = sectionTextCache[idx];
+          else {
+            loadedSections.forEach(function (sec) { if (sec.idx === idx) text = sec.text; });
+          }
+          if (!text) return [];
+          var body = classify(text);
+          if (body.kind !== "text") return [];
+          return body.lines.map(function (line, li) { return parseParaLine(line, li).text; });
+        }
+        /* 从当前屏估算起始段：找视口上部所在的段落块，按块内
+           累计字数比例落到段。估不准也只差一两段，用户听着
+           顺下去即可，不为精确位置量全章几何。 */
+        function ttsStartPara(idx, lines) {
+          var section = scroll.querySelector('.reader-inner[data-ch-idx="' + idx + '"]');
+          if (!section) return 0;
+          var viewTop = scroll.getBoundingClientRect().top + 110;
+          var chunks = section.querySelectorAll(".reader-chunk-text[data-chunk]");
+          for (var i = 0; i < chunks.length; i++) {
+            var r = chunks[i].getBoundingClientRect();
+            if (r.bottom <= viewTop) continue;
+            var ci = Number(String(chunks[i].getAttribute("data-chunk") || "").split(":")[1]) || 0;
+            var end = Math.min(ci + 16, lines.length);
+            var total = 0, lens = [];
+            for (var li = ci; li < end; li++) { lens.push(lines[li].length + 3); total += lines[li].length + 3; }
+            var frac = r.height > 0 ? Math.max(0, Math.min(1, (viewTop - r.top) / r.height)) : 0;
+            var acc = 0;
+            for (var j = 0; j < lens.length; j++) {
+              acc += lens[j];
+              if (acc >= frac * total) return ci + j;
+            }
+            return Math.max(ci, end - 1);
+          }
+          return 0;
+        }
+        function startTts() {
+          if (bodyState !== "ok" || bodyKind !== "text") {
+            notify("这一章正文还没加载好，加载完再点听书");
+            return;
+          }
+          var lines = ttsChapterLines(index);
+          if (!lines.length) {
+            notify("这一章没有可朗读的正文");
+            return;
+          }
+          tts.on = true;
+          tts.paused = false;
+          tts.idx = index;
+          tts.lines = lines;
+          tts.para = ttsStartPara(index, lines);
+          speakTtsPara();
+          paintTtsBar();
+          startTtsWatchdog();
+        }
+        function stopTts() {
+          if (!tts.on && !tts.open) return;
+          tts.gen++;
+          tts.on = false;
+          tts.paused = false;
+          tts.advancing = false;
+          window.clearInterval(tts.watchdog);
+          tts.watchdog = 0;
+          clearTtsHighlight();
+          if (ttsSupported()) {
+            try { window.speechSynthesis.cancel(); } catch (e) { /* 忽略 */ }
+          }
+          if (root.isConnected) paintTtsBar();
+        }
+        /* 阅读器被切走（返回/跳页）时停读：不靠每个出口都记得
+           调 stopTts，1 秒巡检根节点还在不在屏上。 */
+        function startTtsWatchdog() {
+          window.clearInterval(tts.watchdog);
+          tts.watchdog = window.setInterval(function () {
+            if (!tts.on) { window.clearInterval(tts.watchdog); tts.watchdog = 0; return; }
+            if (!root.isConnected) stopTts();
+          }, 1000);
+        }
+        function splitTtsParts(text) {
+          var clean = String(text || "").replace(/\s+/g, " ").trim();
+          if (!clean) return [];
+          if (clean.length <= 120) return [clean];
+          var sentences = clean.match(/[^。！？；…]+[。！？；…]*/g) || [clean];
+          var parts = [], buf = "";
+          sentences.forEach(function (sen) {
+            if (buf && buf.length + sen.length > 120) { parts.push(buf); buf = sen; }
+            else buf += sen;
+            while (buf.length > 160) { parts.push(buf.slice(0, 120)); buf = buf.slice(120); }
+          });
+          if (buf) parts.push(buf);
+          return parts;
+        }
+        function speakTtsPara() {
+          if (!tts.on) return;
+          /* 跳过空段/图片链接段。 */
+          while (tts.para < tts.lines.length) {
+            var line = String(tts.lines[tts.para] || "").trim();
+            if (line && !isImageLine(line)) break;
+            tts.para++;
+          }
+          if (tts.para >= tts.lines.length) { advanceTtsChapter(); return; }
+          tts.parts = splitTtsParts(tts.lines[tts.para]);
+          tts.part = 0;
+          highlightTtsPara();
+          speakTtsPart();
+          paintTtsBar();
+        }
+        function speakTtsPart() {
+          if (!tts.on || tts.paused) return;
+          if (tts.part >= tts.parts.length) {
+            tts.para++;
+            /* 听书进度落盘（节流到每 8 段一次全量存档的合并
+               通道，进度对象先记内存，书架显示跟得上）。 */
+            if (tts.para % 8 === 0) {
+              var ch0 = chapters[tts.idx];
+              if (ch0) saveProgress(tts.idx, ch0.name,
+                tts.lines.length ? tts.para / tts.lines.length : 0);
+            }
+            speakTtsPara();
+            return;
+          }
+          var gen = ++tts.gen;
+          var u = new SpeechSynthesisUtterance(tts.parts[tts.part]);
+          u.lang = "zh-CN";
+          u.rate = Math.min(2, Math.max(0.5, Number(settings.ttsRate) || 1));
+          var voiceURI = settings.ttsVoice || "";
+          if (voiceURI) {
+            var v = ttsVoices().filter(function (x) { return x.voiceURI === voiceURI; })[0];
+            if (v) { u.voice = v; u.lang = v.lang || "zh-CN"; }
+          }
+          u.onend = function () {
+            if (gen !== tts.gen || !tts.on || tts.paused) return;
+            tts.part++;
+            speakTtsPart();
+          };
+          u.onerror = function (ev) {
+            if (gen !== tts.gen || !tts.on || tts.paused) return;
+            if (ev && (ev.error === "interrupted" || ev.error === "canceled")) return;
+            tts.part++;
+            speakTtsPart();
+          };
+          try { window.speechSynthesis.speak(u); } catch (e) {
+            notify("语音朗读启动失败，再点一次播放试试");
+            stopTts();
+          }
+        }
+        function advanceTtsChapter() {
+          var next = tts.idx + 1;
+          /* 卷标题章没有正文，跳过继续找下一章。 */
+          while (next < chapters.length && chapters[next] && !chapters[next].url) next++;
+          if (next >= chapters.length) {
+            notify("已经读到最后一章，听书结束");
+            stopTts();
+            return;
+          }
+          var ch = chapters[tts.idx];
+          if (ch) saveProgress(tts.idx, ch.name, 1);
+          tts.advancing = true;
+          go(next);
+          /* 等下一章正文上屏再续读：缓冲命中几乎立刻，现场取章
+             最多等 2 分钟；加载失败/为空停读并说明，不空转。 */
+          var waited = 0;
+          var timer = window.setInterval(function () {
+            waited += 400;
+            if (!tts.on || !root.isConnected) { window.clearInterval(timer); return; }
+            if (index === next && bodyState === "ok" && bodyKind === "text") {
+              var lines = ttsChapterLines(next);
+              if (lines.length) {
+                window.clearInterval(timer);
+                tts.advancing = false;
+                tts.idx = next;
+                tts.lines = lines;
+                tts.para = 0;
+                speakTtsPara();
+                return;
+              }
+            }
+            if ((index === next && bodyState === "error") || waited > 120000) {
+              window.clearInterval(timer);
+              tts.advancing = false;
+              notify("下一章没加载出来，听书先停在这里，加载好后再点播放", true);
+              stopTts();
+            }
+          }, 400);
+        }
+        function clearTtsHighlight() {
+          if (window.CSS && CSS.highlights) {
+            try { CSS.highlights.delete("tts-para"); } catch (e) { /* 忽略 */ }
+          }
+          if (tts.hlChunk) {
+            tts.hlChunk.classList.remove("tts-chunk-hl");
+            tts.hlChunk = null;
+          }
+        }
+        function highlightTtsPara() {
+          clearTtsHighlight();
+          var ci = Math.floor(tts.para / 16) * 16;
+          var chunk = scroll.querySelector(
+            '.reader-inner[data-ch-idx="' + tts.idx + '"] .reader-chunk-text[data-chunk="' + tts.idx + ":" + ci + '"]');
+          if (!chunk) return;
+          /* 段在块内的字符区间：块文本是每段「　　正文」以换行
+             连接（段评气泡标签不带换行，不影响按行定位）。 */
+          var walker = document.createTreeWalker(chunk, NodeFilter.SHOW_TEXT);
+          var nodes = [], full = "";
+          var node;
+          while ((node = walker.nextNode())) { nodes.push(node); full += node.nodeValue; }
+          var linesInChunk = full.split("\n");
+          var rel = tts.para - ci;
+          if (rel < 0 || rel >= linesInChunk.length) return;
+          var start = 0;
+          for (var i = 0; i < rel; i++) start += linesInChunk[i].length + 1;
+          var end = start + linesInChunk[rel].length;
+          var highlighted = false;
+          if (window.CSS && CSS.highlights && typeof Highlight !== "undefined") {
+            try {
+              var range = document.createRange();
+              var acc = 0, startNode = null, startOff = 0, endNode = null, endOff = 0;
+              for (var j = 0; j < nodes.length; j++) {
+                var len = nodes[j].nodeValue.length;
+                if (!startNode && start <= acc + len) { startNode = nodes[j]; startOff = start - acc; }
+                if (end <= acc + len) { endNode = nodes[j]; endOff = end - acc; break; }
+                acc += len;
+              }
+              if (startNode && endNode) {
+                range.setStart(startNode, startOff);
+                range.setEnd(endNode, endOff);
+                CSS.highlights.set("tts-para", new Highlight(range));
+                highlighted = true;
+              }
+            } catch (e) { highlighted = false; }
+          }
+          if (!highlighted) {
+            chunk.classList.add("tts-chunk-hl");
+            tts.hlChunk = chunk;
+          }
+          /* 当前段滚出视口时跟随滚动；用户刚手动划过（6 秒内）
+             不抢位置，听归听、看归看。 */
+          if (Date.now() - tts.lastTouchAt < 6000) return;
+          var r = chunk.getBoundingClientRect();
+          var sr = scroll.getBoundingClientRect();
+          var totalChars = Math.max(full.length, 1);
+          var estTop = r.top + (start / totalChars) * r.height;
+          if (estTop < sr.top + 90 || estTop > sr.bottom - 140) {
+            scroll.scrollTop += estTop - (sr.top + sr.height * 0.32);
+            lastScrollTopSeen = scroll.scrollTop;
+            if (typeof pageMode === "function" && pageMode() !== "scroll") pageTarget = scroll.scrollTop;
+          }
+        }
+        scroll.addEventListener("touchstart", function () {
+          tts.lastTouchAt = Date.now();
+        }, { passive: true });
+        ttsToggleBtn.addEventListener("click", function () {
+          if (!tts.on) { startTts(); return; }
+          if (tts.paused) {
+            tts.paused = false;
+            try { window.speechSynthesis.resume(); } catch (e) { /* 忽略 */ }
+            /* iOS 上 pause 后 resume 有时不续读：短暂等一下，
+               没在说话就从本段重读。 */
+            var gen = tts.gen;
+            window.setTimeout(function () {
+              if (tts.on && !tts.paused && gen === tts.gen &&
+                  !window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
+                speakTtsPara();
+              }
+            }, 350);
+          } else {
+            tts.paused = true;
+            try { window.speechSynthesis.pause(); } catch (e) { /* 忽略 */ }
+          }
+          paintTtsBar();
+        });
+        ttsStopBtn.addEventListener("click", function () {
+          stopTts();
+          tts.open = false;
+          paintChrome();
+        });
+        ttsRateSlider.addEventListener("input", function () {
+          var rate = Number(ttsRateSlider.value) || 1;
+          ttsRateSlider.style.setProperty("--fw-pct", ((rate - 0.5) / 1.5 * 100) + "%");
+          ttsRateVal.textContent = rate.toFixed(1) + "x";
+        });
+        ttsRateSlider.addEventListener("change", function () {
+          settings = Object.assign({}, settings, { ttsRate: Number(ttsRateSlider.value) || 1 });
+          app.state.settings = settings;
+          save();
+          /* 语速只对新 utterance 生效：正在读就从本段按新语速重读。 */
+          if (tts.on && !tts.paused) {
+            tts.gen++;
+            try { window.speechSynthesis.cancel(); } catch (e) { /* 忽略 */ }
+            speakTtsPara();
+          }
+          paintTtsBar();
+        });
+        ttsVoiceSel.addEventListener("change", function () {
+          settings = Object.assign({}, settings, { ttsVoice: ttsVoiceSel.value });
+          app.state.settings = settings;
+          save();
+          if (tts.on && !tts.paused) {
+            tts.gen++;
+            try { window.speechSynthesis.cancel(); } catch (e) { /* 忽略 */ }
+            speakTtsPara();
+          }
+        });
         function applyBodyStyle() {
           /* 连续阅读时屏上可能同时有好几章，字号/行距/字重对
              每一章一起生效，只原地改样式、不重建正文。 */
@@ -9592,10 +10355,8 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           }
         }
         function paintChrome() {
-          theme = READER_THEMES[settings.theme] || READER_THEMES.paper;
-          root.style.backgroundColor = theme.bg;
-          root.classList.toggle("theme-antique", !!theme.img);
-          root.style.color = theme.text;
+          theme = readerThemeOf(settings);
+          applyReaderRootBg(root, settings);
           /* 上下栏毛玻璃：主题底色半透明 + CSS backdrop blur
              （见全页毛玻璃段）；稳定阅读模式退回实色不采样。
              正文滚动区仍是主题实色，玻璃只在两条栏上。 */
@@ -9642,6 +10403,25 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
               b.style.borderColor = theme.dim;
             }
           });
+          importFontBtn.textContent = settings.customFontName
+            ? "已导入：" + settings.customFontName + "（点按更换）" : "导入字体（ttf/otf/woff2）";
+          importFontBtn.style.borderColor = theme.dim;
+          deleteFontBtn.style.display = settings.customFontName ? "" : "none";
+          deleteFontBtn.style.borderColor = theme.dim;
+          importBgBtn.textContent = settings.customBgName
+            ? "已导入：" + settings.customBgName + "（点按更换）" : "导入背景图";
+          importBgBtn.style.borderColor = theme.dim;
+          deleteBgBtn.style.display = settings.customBgName ? "" : "none";
+          deleteBgBtn.style.borderColor = theme.dim;
+          var thCustomBtn = chromeBottom.querySelector('[data-set="th-custom"]');
+          if (thCustomBtn) {
+            thCustomBtn.style.backgroundImage = customBgUrl
+              ? 'url("' + customBgUrl + '")' : "";
+            thCustomBtn.style.backgroundSize = "cover";
+            thCustomBtn.style.backgroundPosition = "center";
+            thCustomBtn.style.color = settings.customBgDark ? "#ece5d8" : theme.text;
+          }
+          paintTtsBar();
           navPrev.disabled = index <= 0;
           navNext.disabled = index >= chapters.length - 1;
           navSettings.setAttribute("aria-expanded", String(showSettings));
@@ -10316,7 +11096,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         }
 
         function sectionHtmlInner(idx, state, arg, innerOnly) {
-          theme = READER_THEMES[settings.theme] || READER_THEMES.paper;
+          theme = readerThemeOf(settings);
           var ch = chapters[idx];
           var fwv = fontWeightValue(settings);
           /* innerOnly：节点复用时只生成 section 内部 HTML，
@@ -10392,7 +11172,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         function paintTail() {
           var tail = scroll.querySelector(".reader-tail");
           if (!tail) return;
-          theme = READER_THEMES[settings.theme] || READER_THEMES.paper;
+          theme = readerThemeOf(settings);
           if (tail.style.color !== theme.dim) tail.style.color = theme.dim;
           var tailIdx = loadedSections.length ? loadedSections[loadedSections.length - 1].idx : index;
           var html;
@@ -10424,7 +11204,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
            都能回到上一章，不会滑到本章章首就到头。定位由调用方
            用 scrollToSectionRatio 落到当前章，上一章只在上方候着。 */
         function paintBodyInner(state, arg, animate, prevSec) {
-          theme = READER_THEMES[settings.theme] || READER_THEMES.paper;
+          theme = readerThemeOf(settings);
           bodyKind = state === "ok" ? classify(arg).kind : state;
           var usePrev = state === "ok" && prevSec && prevSec.idx === index - 1 && pageMode() === "scroll";
           if (state === "ok") {
@@ -11916,6 +12696,8 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         }
         function go(idx) {
           if (idx < 0 || idx >= chapters.length || idx === index) return;
+          /* 手动跳章停听书；听书自己续下一章（advancing）不停。 */
+          if (tts.on && !tts.advancing) stopTts();
           delete prevFetchTried[idx];
           /* 目标章已经接在下面（连续模式点下一章/上一章）：直接
              滚到那一章标题，不整页重画、不先加载再显示，交界处
@@ -12041,7 +12823,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           };
           noteOverlayOpened("para");
           saveReaderUi();
-          theme = READER_THEMES[settings.theme] || READER_THEMES.paper;
+          theme = readerThemeOf(settings);
           var seq = ++paraSheetSeq;
           var mask = el('<div class="reader-toc-mask sheet-mask para-mask" role="dialog" aria-modal="true" aria-label="段评"></div>');
           var sheet = el('<div class="para-sheet animate-sheet-up"></div>');
@@ -12230,7 +13012,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           tocOpen = true;
           noteOverlayOpened("toc");
           saveReaderUi();
-          theme = READER_THEMES[settings.theme] || READER_THEMES.paper;
+          theme = readerThemeOf(settings);
           var mask = el('<div class="reader-toc-mask" role="dialog" aria-modal="true" aria-label="章节目录"></div>');
           var sheet = el('<div class="reader-toc animate-sheet-up"></div>');
           sheet.style.background = stableReaderActive() ? theme.bg
@@ -12741,7 +13523,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         function flipBegin(dir, target, top) {
           flipTeardown();
           rippleTeardown();
-          theme = READER_THEMES[settings.theme] || READER_THEMES.paper;
+          theme = readerThemeOf(settings);
           var info = flipPageInfo();
           var W = scroll.clientWidth, H = scroll.clientHeight;
           var stage = el('<div class="flip-stage" data-flip-dir="' + dir +
@@ -12996,7 +13778,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         function rippleBegin(dir, target, cx, cy) {
           rippleTeardown();
           flipTeardown();
-          theme = READER_THEMES[settings.theme] || READER_THEMES.paper;
+          theme = readerThemeOf(settings);
           var W = scroll.clientWidth, H = scroll.clientHeight;
           if (cx == null) cx = dir > 0 ? W * 0.82 : W * 0.18;
           if (cy == null) cy = H * 0.55;
@@ -13698,13 +14480,11 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
          没完成就停下来等用户点重试，绝不闪一下→加载→再闪的循环。 */
       function renderReaderRestore(route) {
         var ref = route.ref;
-        var theme = READER_THEMES[app.state.settings.theme] || READER_THEMES.paper;
+        var theme = readerThemeOf(app.state.settings);
         var key = bookKey(ref.sourceId, ref.bookUrl);
         var root = el('<div class="reader-root"></div>');
         window.__readerRoot = root;
-        root.style.backgroundColor = theme.bg;
-        root.classList.toggle("theme-antique", !!theme.img);
-        root.style.color = theme.text;
+        applyReaderRootBg(root, app.state.settings);
         var box = el('<div style="flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain"></div>');
         root.appendChild(box);
         var cachedText = null;
