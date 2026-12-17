@@ -1373,7 +1373,7 @@
             });
           };
           var p = loadOne("/quickjs.js?v=9a1e6b3aaff2").then(function () {
-            return loadOne("/engine.js?v=57dd61d5eed1");
+            return loadOne("/engine.js?v=5e66caf53fbd");
           }).then(function () {
             if (!window.__XiaShuoQJS || !window.__ENGINE_SOURCE__) {
               throw new Error("书源引擎组件没加载上，请检查网络后重试");
@@ -1396,7 +1396,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.36 · 2026-12-14";
+      var APP_BUILD_LABEL = "X说 v1.37 · 2026-12-17";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -2344,7 +2344,7 @@
         return p;
       };
       window.__ensureQjsHost = function () {
-        return window.__loadSplitScript("qjs", "/qjs-host.js?v=bb6ac00a76a5", function () {
+        return window.__loadSplitScript("qjs", "/qjs-host.js?v=a466b2a67437", function () {
           return typeof runEngineTask === "function";
         });
       };
@@ -2521,13 +2521,16 @@
             headers: req.headers,
             body: method === "GET" || method === "HEAD" ? undefined : (req.body == null ? undefined : req.body),
             signal: controller.signal,
-            credentials: "omit",
+            /* 书旗源靠 t.shuqi.com 的 Set-Cookie 拿 shuqi_token：只对书旗
+               域名经代理时带同源 cookie（代理把 cookie 域改到本站），
+               其它请求保持 omit，书山路径不变。 */
+            credentials: /\/\/(ocean\.shuqireader\.com|t\.shuqi\.com|read\.xiaoshuo1-sm\.com|sq\.vv9v\.cn|c-100\.11222\.cn)(\/|$)/.test(String(reqUrl)) ? "same-origin" : "omit",
             redirect: "follow",
           });
           var text = await res.text();
           var headers = {};
           res.headers.forEach(function (v, k) { headers[k] = v; });
-          return { status: res.status, body: text, headers: headers };
+          return { status: res.status, body: text, headers: headers, cookies: (typeof document !== "undefined" && document.cookie) ? document.cookie : "" };
         } catch (e) {
           if (e && e.name === "AbortError") {
             return { status: 0, body: "", headers: {}, error: "请求超时：" + hostOfUrl(reqUrl) + " 在 " + Math.round(limit / 1000) + " 秒内没有响应" };
@@ -5727,7 +5730,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           var w;
           var spawnStartedAt = Date.now();
           if (window.__diagBeacon) window.__diagBeacon("worker-spawn-" + gen + "-" + (reason || "task"));
-          try { w = new Worker("/engine-worker.js?v=1a487a43dfc2"); }
+          try { w = new Worker("/engine-worker.js?v=976f4585cc22"); }
           catch (e) { engineWorkerBroken = true; resolve(null); return; }
           engineWorkerInstance = w;
           engineWorkerInstanceGen = gen;
