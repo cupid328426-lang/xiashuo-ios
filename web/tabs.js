@@ -1549,6 +1549,13 @@
             writeDiscoverCache(active.id, discoverUi.entries, discoverUi.infoMap);
             if (discoverUi.autoAttempted[active.id]) delete discoverUi.autoAttempted[active.id];
             saveDiscoverUi();
+          } else {
+            /* 接口成功但没返回分类（2026-12-17 书旗空间版白屏排查）：
+               明确报出来留重试入口，不静默回到无内容状态让用户
+               反复点、以为页面坏了。 */
+            discoverUi.error = "这个书源没有返回发现分类，请点重试或换个书源。";
+            discoverUi.autoAttempted[active.id] = Date.now();
+            saveDiscoverUi();
           }
         } catch (e) {
           if (seq !== discoverUi.loadSeq) return;
@@ -1564,7 +1571,17 @@
                过就平滑变亮，没变淡过 paintDiscover 会自动跳过动画，
                不会出现亮度硬跳。 */
             discFadeNext = true;
-            paintDiscover();
+            try {
+              paintDiscover();
+            } catch (paintErr) {
+              /* 渲染异常绝不能整页白屏（2026-12-17 书旗发现页）：
+                 退回错误+重试状态再画一次；第二次还失败就保留
+                 旧画面不动，至少搜索栏/书源行还在、能切源。 */
+              discBeacon("discover-paint-error");
+              discoverUi.error = "发现页显示出错，请点重试或换个书源。";
+              discoverUi.entries = [];
+              try { paintDiscover(); } catch (e2) { /* 保留旧画面 */ }
+            }
             /* 加载期间又攒下新的加载请求（多半是用户连着切了选择）：
                只补跑一轮，读最新选择；补跑多半能命中刚存的分选择
                缓存，瞬间完成，不再连环刷新。 */
@@ -1657,6 +1674,26 @@
            掉，中间没有空白帧，原地淡入、变淡、转圈这套反馈也才真正
            落到屏上那个节点上。 */
         var oldHost = discoverHost;
+        if (!oldHost || !document.body.contains(oldHost)) {
+          /* 加载期间保活页被释放/页面重建时 discoverHost 会指向
+             游离节点：以前这里直接什么都不画，加载完就是白屏
+             （2026-12-17 书旗发现页）。先找回屏上现有的发现页
+             节点原地更新；屏上也没有且当前就在发现页，就整页
+             重建一次把内容画出来，不留白。 */
+          var onScreen = document.querySelector(".disc-page");
+          if (onScreen) {
+            discoverHost = onScreen;
+            oldHost = onScreen;
+          } else if (typeof app !== "undefined" && app.route &&
+              app.route.name === "tabs" && app.tab === "discover" &&
+              typeof show === "function") {
+            discBeacon("discover-paint-rebuild");
+            show();
+            return;
+          } else {
+            return;
+          }
+        }
         if (oldHost && document.body.contains(oldHost)) {
           /* 换 DOM 前记下滚动位置，换完恢复：整页高度变化时浏览器会把
              滚动钳到顶部，画面就像闪跳一下；保住滚动位置切换才稳。 */
