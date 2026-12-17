@@ -2938,10 +2938,12 @@
             });
             return false;
           }
-          notify("上传失败（" + r.status + "），检查网络后再试", true);
+          notify(r.status === 401 ? "同步码不对或太短，检查后重试" :
+            r.status === 429 ? "尝试太频繁，10分钟后再试" :
+            "上传失败（服务器 " + r.status + "），稍后再试", true);
           return false;
         }).catch(function () {
-          if (!quiet) notify("上传失败，检查网络后再试", true);
+          if (!quiet) notify("连不上同步服务器（网络或当前页面跨域限制），可点新窗口打开 X说再同步", true);
           return false;
         });
       }
@@ -2954,7 +2956,9 @@
             return false;
           }
           if (r.status !== 200 || !r.data.payload) {
-            if (!auto) notify("下载失败（" + r.status + "），检查同步码和网络", true);
+            if (!auto) notify(r.status === 401 ? "同步码不对或太短，检查后重试" :
+              r.status === 429 ? "尝试太频繁，10分钟后再试" :
+              "下载失败（服务器 " + r.status + "），稍后再试", true);
             return false;
           }
           var payload = r.data.payload;
@@ -2980,7 +2984,7 @@
           });
           return true;
         }).catch(function () {
-          if (!auto) notify("下载失败，检查网络后再试", true);
+          if (!auto) notify("连不上同步服务器（网络或当前页面跨域限制），可点新窗口打开 X说再同步", true);
           return false;
         });
       }

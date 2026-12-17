@@ -1396,7 +1396,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.39 · 2026-12-17";
+      var APP_BUILD_LABEL = "X说 v1.40 · 2026-12-17";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -8500,7 +8500,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
       }
       window.__tabsLoaded = false;
       function ensureTabs() {
-        return window.__loadSplitScript("tabs", "/tabs.js?v=85886643f457", function () {
+        return window.__loadSplitScript("tabs", "/tabs.js?v=3c4d6a1b127f", function () {
           return typeof renderShelf === "function" &&
             typeof renderDiscover === "function" &&
             typeof renderSourceManage === "function" &&
