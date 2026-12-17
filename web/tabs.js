@@ -2763,6 +2763,47 @@
         }
         download();
       }
+      function applyBackupPayload(payload) {
+        var data = payload && payload.data;
+        var state = data && data.state;
+        if (!payload || payload.type !== "xia-shuo-backup" || !state ||
+            !Array.isArray(state.shelf) || !Array.isArray(state.sources)) return false;
+        try {
+          var main = {
+            sources: [],
+            states: state.states && typeof state.states === "object" ? state.states : {},
+            shelf: state.shelf,
+            progress: state.progress && typeof state.progress === "object" ? state.progress : {},
+            history: [],
+            settings: state.settings && typeof state.settings === "object" ? state.settings : {},
+          };
+          window.localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify(state.sources));
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(main));
+          if (data.profile && typeof data.profile === "object") {
+            window.localStorage.setItem(PROFILE_KEY, JSON.stringify(data.profile));
+          }
+          if (data.reading && typeof data.reading === "object") {
+            window.localStorage.setItem(READING_KEY, JSON.stringify(data.reading));
+          }
+          ["novelreader.readerText", "novelreader.prevText", "novelreader.nextText",
+           "novelreader.readerChapters"].forEach(function (k) {
+            try { window.localStorage.removeItem(k); } catch (e) { /* 忽略 */ }
+          });
+          try {
+            window.sessionStorage.removeItem("novelreader.route");
+            window.sessionStorage.removeItem("novelreader.ui");
+          } catch (e) { /* 忽略 */ }
+        } catch (e) {
+          notify("导入失败：本机存储空间不足，清理后再试", true);
+          return false;
+        }
+        if (typeof pendingSaveTimer !== "undefined" && pendingSaveTimer) {
+          window.clearTimeout(pendingSaveTimer);
+          pendingSaveTimer = 0;
+        }
+        if (typeof readingDirty !== "undefined") readingDirty = false;
+        return true;
+      }
       function importBackupFile(file) {
         if (file.size > 20 * 1024 * 1024) {
           notify("这个文件太大了，不像 X说 备份文件", true);
@@ -2788,43 +2829,7 @@
               " 个。导入后当前书架/进度/书源/设置会被覆盖，页面会刷新。",
             confirmLabel: "覆盖导入", danger: true,
             onConfirm: function () {
-              try {
-                var main = {
-                  sources: [],
-                  states: state.states && typeof state.states === "object" ? state.states : {},
-                  shelf: state.shelf,
-                  progress: state.progress && typeof state.progress === "object" ? state.progress : {},
-                  history: [],
-                  settings: state.settings && typeof state.settings === "object" ? state.settings : {},
-                };
-                window.localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify(state.sources));
-                window.localStorage.setItem(STORAGE_KEY, JSON.stringify(main));
-                if (data.profile && typeof data.profile === "object") {
-                  window.localStorage.setItem(PROFILE_KEY, JSON.stringify(data.profile));
-                }
-                if (data.reading && typeof data.reading === "object") {
-                  window.localStorage.setItem(READING_KEY, JSON.stringify(data.reading));
-                }
-                /* 清掉指向旧数据的缓存/恢复记录，刷新后从书架
-                   干净启动，不恢复到旧书的阅读器里。 */
-                ["novelreader.readerText", "novelreader.prevText", "novelreader.nextText",
-                 "novelreader.readerChapters"].forEach(function (k) {
-                  try { window.localStorage.removeItem(k); } catch (e) { /* 忽略 */ }
-                });
-                try {
-                  window.sessionStorage.removeItem("novelreader.route");
-                  window.sessionStorage.removeItem("novelreader.ui");
-                } catch (e) { /* 忽略 */ }
-              } catch (e) {
-                notify("导入失败：本机存储空间不足，清理后再试", true);
-                return;
-              }
-              /* 挡住刷新时 pagehide 的旧状态落盘覆盖刚导入的数据。 */
-              if (typeof pendingSaveTimer !== "undefined" && pendingSaveTimer) {
-                window.clearTimeout(pendingSaveTimer);
-                pendingSaveTimer = 0;
-              }
-              if (typeof readingDirty !== "undefined") readingDirty = false;
+              if (!applyBackupPayload(payload)) return;
               notify("备份已导入，正在刷新…");
               window.setTimeout(function () { window.location.reload(); }, 500);
             },
@@ -2851,6 +2856,238 @@
         ui.card.querySelector('[data-act="import"]').addEventListener("click", function () {
           ui.close();
           pickFile(".json,application/json", importBackupFile);
+        });
+      }
+
+      /* ================= 数据同步（v1.38 Zheng） =================
+         网页与手机共用同一同步码，经 VPS /sync 接口互传与
+         数据备份相同格式的 JSON（书架/进度/书源含登录/设置）。
+         同步码即钥匙：随机生成、只存本机，服务器只存其哈希
+         命名的文件。上传带 baseUpdatedAt，云端已被别的设备
+         更新时返回冲突，由用户选覆盖云端还是下载云端。 */
+      var SYNC_KEY = "novelreader.sync.v1";
+      function loadSyncCfg() {
+        try {
+          var o = JSON.parse(window.localStorage.getItem(SYNC_KEY) || "null");
+          if (o && typeof o === "object") return o;
+        } catch (e) { /* 损坏当未配置 */ }
+        return { code: "", auto: false, baseUpdatedAt: 0, lastSyncAt: 0, fingerprint: "" };
+      }
+      function saveSyncCfg(cfg) {
+        try { window.localStorage.setItem(SYNC_KEY, JSON.stringify(cfg)); } catch (e) { /* 忽略 */ }
+      }
+      function normalizeSyncCode(code) {
+        return String(code || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+      }
+      function formatSyncCode(code) {
+        return normalizeSyncCode(code).replace(/(.{4})(?=.)/g, "$1-");
+      }
+      function generateSyncCode() {
+        var alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+        var bytes = new Uint8Array(20);
+        if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
+        else for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+        var out = "";
+        for (var j = 0; j < bytes.length; j++) out += alphabet[bytes[j] % alphabet.length];
+        return out;
+      }
+      function syncFingerprint() {
+        var raw = "";
+        try {
+          raw = (window.localStorage.getItem(STORAGE_KEY) || "") +
+            (window.localStorage.getItem(SOURCES_STORAGE_KEY) || "");
+        } catch (e) { /* 忽略 */ }
+        var h = 5381;
+        for (var i = 0; i < raw.length; i++) h = ((h << 5) + h + raw.charCodeAt(i)) >>> 0;
+        return raw.length + ":" + h.toString(36);
+      }
+      function syncFetch(method, cfg, body) {
+        return fetch("/sync", {
+          method: method,
+          headers: { "X-Sync-Code": normalizeSyncCode(cfg.code),
+                     "Content-Type": "application/json" },
+          body: body ? JSON.stringify(body) : undefined,
+          cache: "no-store",
+        }).then(function (resp) {
+          return resp.json().catch(function () { return {}; }).then(function (data) {
+            return { status: resp.status, data: data };
+          });
+        });
+      }
+      function syncUpload(force, quiet) {
+        var cfg = loadSyncCfg();
+        if (!normalizeSyncCode(cfg.code)) { notify("先生成或输入同步码", true); return Promise.resolve(false); }
+        var payload = buildBackupPayload();
+        return syncFetch("PUT", cfg, { baseUpdatedAt: cfg.baseUpdatedAt || 0,
+          force: !!force, payload: payload }).then(function (r) {
+          if (r.status === 200) {
+            cfg.baseUpdatedAt = r.data.updatedAt;
+            cfg.lastSyncAt = Date.now();
+            cfg.fingerprint = syncFingerprint();
+            saveSyncCfg(cfg);
+            if (!quiet) notify("已上传到云端，另一台设备用同一同步码下载即可");
+            return true;
+          }
+          if (r.status === 409) {
+            openConfirm({
+              title: "云端有更新的数据",
+              body: "另一台设备在 " + new Date(r.data.updatedAt).toLocaleString() +
+                " 上传过。继续上传会覆盖云端那份；想保留云端的就取消，改点「从云端下载」。",
+              confirmLabel: "覆盖云端", danger: true,
+              onConfirm: function () { syncUpload(true, quiet); },
+            });
+            return false;
+          }
+          notify("上传失败（" + r.status + "），检查网络后再试", true);
+          return false;
+        }).catch(function () {
+          if (!quiet) notify("上传失败，检查网络后再试", true);
+          return false;
+        });
+      }
+      function syncDownload(auto) {
+        var cfg = loadSyncCfg();
+        if (!normalizeSyncCode(cfg.code)) { notify("先生成或输入同步码", true); return Promise.resolve(false); }
+        return syncFetch("GET", cfg).then(function (r) {
+          if (r.status === 404) {
+            if (!auto) notify("云端还没有数据，先在另一台设备上传", true);
+            return false;
+          }
+          if (r.status !== 200 || !r.data.payload) {
+            if (!auto) notify("下载失败（" + r.status + "），检查同步码和网络", true);
+            return false;
+          }
+          var payload = r.data.payload;
+          var state = payload.data && payload.data.state;
+          var apply = function () {
+            cfg.baseUpdatedAt = r.data.updatedAt;
+            cfg.lastSyncAt = Date.now();
+            saveSyncCfg(cfg);
+            if (!applyBackupPayload(payload)) return;
+            cfg.fingerprint = syncFingerprint();
+            saveSyncCfg(cfg);
+            notify("已从云端同步，正在刷新…");
+            window.setTimeout(function () { window.location.reload(); }, 500);
+          };
+          if (auto) { apply(); return true; }
+          openConfirm({
+            title: "从云端下载并覆盖本机？",
+            body: "云端数据更新于 " + new Date(r.data.updatedAt).toLocaleString() +
+              "，含书架 " + (state && state.shelf ? state.shelf.length : 0) +
+              " 本、书源 " + (state && state.sources ? state.sources.length : 0) +
+              " 个。下载后本机书架/进度/书源/设置会被覆盖，页面会刷新。",
+            confirmLabel: "覆盖下载", danger: true, onConfirm: apply,
+          });
+          return true;
+        }).catch(function () {
+          if (!auto) notify("下载失败，检查网络后再试", true);
+          return false;
+        });
+      }
+      var syncAutoStarted = false;
+      function startAutoSync() {
+        if (syncAutoStarted) return;
+        syncAutoStarted = true;
+        var cfg = loadSyncCfg();
+        if (!cfg.auto || !normalizeSyncCode(cfg.code)) return;
+        syncFetch("GET", cfg).then(function (r) {
+          if (r.status !== 200) return;
+          var cur = loadSyncCfg();
+          if (r.data.updatedAt > (cur.baseUpdatedAt || 0)) {
+            if (syncFingerprint() === cur.fingerprint) syncDownload(true);
+            else notify("云端有更新，本机也有改动，去「我的 → 数据同步」手动选", true);
+          }
+        }).catch(function () { /* 自动同步失败不打扰 */ });
+        var lastFp = syncFingerprint();
+        var timer = 0;
+        window.setInterval(function () {
+          var cur = loadSyncCfg();
+          if (!cur.auto || !normalizeSyncCode(cur.code)) return;
+          var fp = syncFingerprint();
+          if (fp === lastFp) return;
+          lastFp = fp;
+          if (timer) window.clearTimeout(timer);
+          timer = window.setTimeout(function () { syncUpload(false, true); }, 5000);
+        }, 20000);
+      }
+      function openSyncSheet() {
+        var cfg = loadSyncCfg();
+        var code = normalizeSyncCode(cfg.code);
+        var last = cfg.lastSyncAt ? new Date(cfg.lastSyncAt).toLocaleString() : "还没同步过";
+        var ui = openAlertCard(
+          '<p class="alert-title">数据同步</p>' +
+          '<p class="alert-body">手机和网页用同一个同步码，就能互传书架、阅读进度、书源和设置。' +
+          "同步码就是钥匙，别发给别人。" +
+          (code ? "<br>当前同步码：<b>" + esc(formatSyncCode(code)) + "</b><br>上次同步：" + esc(last) +
+                  "<br>换同步码等于换一份云端数据，旧码的云端数据还在、用旧码能找回。"
+                : "<br>还没设置同步码：自己设一个能记住的，或生成随机码，再到另一台输入同一个。") +
+          "</p>" +
+          '<div class="backup-actions">' +
+          (code ? '<button type="button" data-act="upload" class="primary">上传到云端</button>' +
+                  '<button type="button" data-act="download">从云端下载</button>'
+                : '<button type="button" data-act="input" class="primary">自己设置同步码</button>') +
+          (code ? '<button type="button" data-act="input">更换同步码</button>'
+                : '<button type="button" data-act="gen">生成随机同步码</button>') +
+          '<button type="button" data-act="auto">' + (cfg.auto ? "自动同步：开（点此关闭）" : "自动同步：关（点此开启）") + "</button>" +
+          '<button type="button" data-act="cancel">取消</button></div>');
+        function bind(act, fn) {
+          var b = ui.card.querySelector('[data-act="' + act + '"]');
+          if (b) b.addEventListener("click", function () { ui.close(); fn(); });
+        }
+        bind("cancel", function () {});
+        bind("upload", function () { syncUpload(false, false); });
+        bind("download", function () { syncDownload(false); });
+        bind("gen", function () {
+          var c = loadSyncCfg();
+          c.code = generateSyncCode();
+          c.baseUpdatedAt = 0;
+          saveSyncCfg(c);
+          openConfirm({
+            title: "同步码已生成",
+            body: formatSyncCode(c.code) + "。记下它，在另一台设备「我的 → 数据同步 → 输入同步码」填同一个。现在把本机数据上传到云端吗？",
+            confirmLabel: "上传本机数据",
+            onConfirm: function () { syncUpload(true, false); },
+          });
+        });
+        bind("input", function () {
+          openTextPrompt({
+            title: "设置同步码",
+            body: "自己设一个能记住的，另一台设备填同一个即可。至少 8 位，建议字母+数字组合（如生日加拼音）；同步码就是钥匙，太简单容易被别人猜到撞开，别用纯数字或常见词。只认字母和数字，不分大小写，横线可带可不带。",
+            placeholder: "如 zheng2026book",
+            maxLength: 40, confirmLabel: "保存",
+            onSubmit: function (v) {
+              var norm = normalizeSyncCode(v);
+              if (norm.length < 8) { notify("同步码至少 8 位字母或数字", true); return; }
+              var save = function () {
+                var c = loadSyncCfg();
+                c.code = norm;
+                c.baseUpdatedAt = 0;
+                saveSyncCfg(c);
+                openConfirm({
+                  title: "同步码已保存",
+                  body: "现在把本机数据上传到云端吗？另一台设备填同一个同步码后点「从云端下载」即可。若云端已有这个码的数据，想拉下来就取消，改点「从云端下载」。",
+                  confirmLabel: "上传本机数据",
+                  onConfirm: function () { syncUpload(false, false); },
+                });
+              };
+              var weak = norm.length < 10 || !/[A-Z]/.test(norm) || !/[0-9]/.test(norm);
+              if (weak) {
+                openConfirm({
+                  title: "这个同步码偏简单",
+                  body: "建议至少 8 位字母+数字组合，太简单容易被猜到。确定就用这个吗？",
+                  confirmLabel: "就用这个", danger: true, onConfirm: save,
+                });
+              } else save();
+            },
+          });
+        });
+        bind("auto", function () {
+          var c = loadSyncCfg();
+          if (!normalizeSyncCode(c.code)) { notify("先生成或输入同步码", true); return; }
+          c.auto = !c.auto;
+          saveSyncCfg(c);
+          notify(c.auto ? "自动同步已开启：打开时拉取、改动后自动上传" : "自动同步已关闭");
+          if (c.auto) { syncAutoStarted = false; startAutoSync(); }
         });
       }
 
@@ -2904,6 +3141,12 @@
             '<span class="mine-entry-count">' + (st.sources.length ? st.sources.length + " 个书源" : "未导入") + "</span>" +
             icon("chevronRight", 18, 2.2) +
           "</button>" +
+          '<button type="button" class="mine-entry" data-act="sync">' +
+            '<span class="mine-entry-icon" style="background:linear-gradient(145deg,#30d158,#0a7d33)">' + icon("refresh", 21, 2) + "</span>" +
+            '<span class="mine-entry-label">数据同步</span>' +
+            '<span class="mine-entry-count">' + (normalizeSyncCode(loadSyncCfg().code) ? "已设置同步码" : "手机 / 网页互通") + "</span>" +
+            icon("chevronRight", 18, 2.2) +
+          "</button>" +
           '<button type="button" class="mine-entry" data-act="backup">' +
             '<span class="mine-entry-icon" style="background:linear-gradient(145deg,#0a84ff,#0055d4)">' + icon("download", 21, 2) + "</span>" +
             '<span class="mine-entry-label">数据备份</span>' +
@@ -2945,6 +3188,7 @@
           navigate({ name: "sources" });
         });
         wrap.querySelector('[data-act="backup"]').addEventListener("click", openBackupSheet);
+        wrap.querySelector('[data-act="sync"]').addEventListener("click", openSyncSheet);
         return wrap;
       }
 
@@ -3570,3 +3814,6 @@
          ——页面每次被系统重载都重新跑引擎加载目录，目录就一直
          重复刷新。现在两边都读，优先取带完整目录的那份，其次取
          更新的那份；写入后回读校验，明确知道到底存没存下。 */
+
+      /* 数据同步自动模式：tabs 首次加载（进书架/发现/我的）时启动。 */
+      try { startAutoSync(); } catch (e) { /* 同步不影响看书 */ }
