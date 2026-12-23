@@ -1396,7 +1396,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.48 · 2026-12-23";
+      var APP_BUILD_LABEL = "X说 v1.49 · 2026-12-23";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -8500,7 +8500,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
       }
       window.__tabsLoaded = false;
       function ensureTabs() {
-        return window.__loadSplitScript("tabs", "/tabs.js?v=9eb2d47b55d5", function () {
+        return window.__loadSplitScript("tabs", "/tabs.js?v=8770a78c29d3", function () {
           return typeof renderShelf === "function" &&
             typeof renderDiscover === "function" &&
             typeof renderSourceManage === "function" &&
@@ -8907,6 +8907,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         wrap.appendChild(bodyBox);
         var detailWrap = null;
         var lastHeadSig = "";
+        var lastCoverSig = "";
         /* 不再先画一整页「正在加载书籍信息…」：load() 会在第一次
            await 之前同步把缓存（或书单带过来的书名/作者/封面/简介）
            直接画出来，目录区只显示一行小字进度。打开目录页立刻
@@ -8956,7 +8957,10 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
                进阅读器就被系统重载、稳定模式反复弹的入口。目录
                过期由「刷新目录」按钮手动刷；章节链接签名过期时
                取正文失败会自动刷新目录自愈，不靠这里预刷。 */
-            paint(info, cachedChapters, cache.tocError || "");
+            /* 手动刷新目录且屏上已有这本书的画面：不再先重画一遍
+               同样的内容（局部替换也会让目录区闪一下），旧画面全程
+               留着，新目录回来再局部换。 */
+            if (!manual || !detailWrap) paint(info, cachedChapters, cache.tocError || "");
             if (!manual) {
               /* 目录真存进存储了才清熔断计数；只在内存里时保留计数，
                  重载循环里计数能累积到熔断，不会无限自动重跑。 */
@@ -9114,11 +9118,19 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
              head 真变了（书籍信息回来补全）才整页无缝替换：
              旧画面留作覆盖层，新封面解码上屏后才撤，不露白。 */
           var headSig = headHtml + "|" + introHtml;
+          /* 局部重绘只看封面+书名+作者：刷新目录时最新章/字数/标签
+             变了不该整页替换（封面重新解码就是闪一下），这些文字
+             原地更新即可，封面节点全程不动。 */
+          var coverSig = (info.coverUrl || ref.coverUrl || "") + "|" + info.name + "|" + info.author;
           var w;
           var oldActions = detailWrap ? detailWrap.querySelector('[data-role="detail-actions"]') : null;
           var oldToc = detailWrap ? detailWrap.querySelector('[data-role="detail-toc"]') : null;
-          if (detailWrap && detailWrap.parentNode && lastHeadSig && lastHeadSig === headSig && oldActions && oldToc) {
+          if (detailWrap && detailWrap.parentNode && lastCoverSig && lastCoverSig === coverSig && oldActions && oldToc) {
             w = detailWrap;
+            var lastEl = w.querySelector(".detail-last");
+            if (lastEl && info.lastChapter) lastEl.textContent = "最新：" + info.lastChapter;
+            var wordEl = w.querySelector(".detail-word");
+            if (wordEl && info.wordCount) wordEl.textContent = info.wordCount;
             var frag = el('<div></div>');
             frag.innerHTML = actionsHtml + tocHtml;
             oldActions.replaceWith(frag.children[0]);
@@ -9136,6 +9148,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             if (st) bodyBox.scrollTop = st;
           }
           lastHeadSig = headSig;
+          lastCoverSig = coverSig;
           w.querySelector('[data-act="shelf"]').addEventListener("click", function () {
             var k2 = key;
             if (app.state.shelf.some(function (b) { return b.key === k2; })) {

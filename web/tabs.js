@@ -1510,6 +1510,13 @@
           discoverUi.autoAttempted[active.id] = Date.now();
           saveDiscoverUi();
         }
+        /* 同一书源手动刷新（fresh 且屏上就是这个源的内容）：不做变淡→
+           变亮的明暗过渡，旧内容全亮留着、新内容直接替换——刷新时整页
+           先暗后亮就是 Zheng 说的闪一下。切换书源/平台（非 fresh 或
+           屏上是别的源）才走变淡淡入。 */
+        var sameSourceRefresh = !!fresh && discoverUi.entries.length > 0 &&
+          discoverUi.loadedKey.indexOf(active.id + "|") === 0;
+        discNoDim = sameSourceRefresh;
         discoverUi.loading = true;
         discoverUi.error = "";
         /* 已有内容时不整块重绘来表达加载中：原地变淡+禁用+
@@ -1518,7 +1525,7 @@
            DOM、收尾再换一次，一次选平台换两三次整页——叠上
            action/explore 的 Worker 峰值就是闪屏/重载。无内容
            时才重绘出骨架屏。 */
-        if (discoverUi.entries.length) markDiscBusy();
+        if (discoverUi.entries.length) markDiscBusy(sameSourceRefresh);
         else paintDiscover();
         /* 先让这一帧「加载中」的画面真正画上屏，再开始跑书源引擎：引擎
            执行会长时间占住主线程，不让出这一帧，点按后的变淡/转圈反馈
@@ -1542,8 +1549,8 @@
           /* 新一批分类（比如刚切换了平台）一律从全部分组收起开始，
              让用户自己点开要看的那个分组。 */
           discoverUi.openGroup = -1;
-          /* 新内容到位：收尾重绘时淡入衔接，不硬切。 */
-          discFadeNext = true;
+          /* 新内容到位：收尾重绘时淡入衔接，不硬切；同源刷新不淡入。 */
+          discFadeNext = !sameSourceRefresh;
           discoverUi.loadedKey = active.id + "|" + app.exploreNonce;
           if (discoverUi.entries.length) {
             writeDiscoverCache(active.id, discoverUi.entries, discoverUi.infoMap);
@@ -1570,7 +1577,7 @@
             /* 收尾重绘统一走淡入衔接（成功/失败都一样）：旧内容变淡
                过就平滑变亮，没变淡过 paintDiscover 会自动跳过动画，
                不会出现亮度硬跳。 */
-            discFadeNext = true;
+            discFadeNext = !sameSourceRefresh;
             try {
               paintDiscover();
             } catch (paintErr) {
@@ -1585,6 +1592,7 @@
             /* 加载期间又攒下新的加载请求（多半是用户连着切了选择）：
                只补跑一轮，读最新选择；补跑多半能命中刚存的分选择
                缓存，瞬间完成，不再连环刷新。 */
+            discNoDim = false;
             if (discoverUi.reloadWanted) {
               var wantFresh = discoverUi.reloadFresh;
               discoverUi.reloadWanted = false;
@@ -1599,6 +1607,9 @@
          批时置位（切换平台/书源后新数据到位），普通的忙碌态重绘不置位，
          避免页面没事就闪动。 */
       var discFadeNext = false;
+      /* 同一书源手动刷新期间为 true：renderDiscover 不给内容加变淡类、
+         paintDiscover 不做变亮衔接，刷新全程亮度不变。 */
+      var discNoDim = false;
       /* 发现页顶部不再显示「正在更新发现页 / 正在加载发现页 · 已 X 秒」
          这类进度横幅（用户明确要求去掉）：加载状态只靠无内容时的骨架屏
          和刷新按钮自身的转动来表达，页面上方保持干净、安静。这个函数
@@ -1623,8 +1634,8 @@
       }
       /* 原地标忙碌：内容变淡 + 选项禁用 + 刷新图标转动，只动现有 DOM，
          不整页重建——整页重建本身又慢又闪，是卡顿感的另一半来源。 */
-      function markDiscBusy() {
-        dimDiscContent();
+      function markDiscBusy(noDim) {
+        if (!noDim) dimDiscContent();
         if (!discoverHost) return;
         discoverHost.querySelectorAll("[data-ctrl], [data-ctrl-btn], [data-more], [data-more-src], [data-more-tags]").forEach(function (b) { b.disabled = true; });
         /* 选项下方空白处亮出「正在加载」：加载期间用户有明确的等待落点，
@@ -1707,6 +1718,9 @@
           if (fresh.innerHTML === oldHost.innerHTML) {
             discFadeNext = false;
             discoverHost = oldHost;
+            /* 同源刷新内容没变：原地撤掉忙碌态（禁用/转圈），
+               不然刷新按钮会一直转下去。 */
+            if (discNoDim) clearDiscBusy();
             syncDiscoverTabCache(oldHost);
             return;
           }
@@ -1778,7 +1792,7 @@
           oldHost._discSourceId = fresh._discSourceId;
           discoverHost = oldHost;
           discBeacon("discover-paint-partial-k" + keptSections + "-r" + replacedSections);
-          if (wasDimmed && startOpacity && startOpacity !== "1") {
+          if (!discNoDim && wasDimmed && startOpacity && startOpacity !== "1") {
             var brightTargets = oldHost.querySelectorAll(".disc-dim-row, .disc-links, .disc-books-inner");
             brightTargets.forEach(function (n) { n.style.opacity = startOpacity; });
             requestAnimationFrame(function () {
@@ -1790,7 +1804,14 @@
               });
             });
           }
-          if (dimTargets.length) {
+          if (discNoDim) {
+            /* 同源刷新：确保没有任何残留变淡类/内联亮度卡在屏上。 */
+            oldHost.querySelectorAll(".disc-switching").forEach(function (n) {
+              n.classList.remove("disc-switching");
+              n.style.removeProperty("opacity");
+            });
+          }
+          if (dimTargets.length && !discNoDim) {
             /* 变淡目标以换完后屏上实际节点为准：没变的分区保留
                的是旧节点，fresh 里对应的游离节点加类没用。 */
             requestAnimationFrame(function () {
@@ -2143,7 +2164,7 @@
         /* 正在切换平台/加载新内容且页面上已有内容时，旧内容不突然消失、
            也不整页重画闪烁：控件区和分类区轻轻变淡（CSS opacity 过渡），
            新内容到位后由 paintDiscover 淡入衔接。 */
-        var switching = hasContent && (discoverUi.loading || !!discoverUi.busyAction);
+        var switching = hasContent && !discNoDim && (discoverUi.loading || !!discoverUi.busyAction);
 
         /* 排列（2026-12-12 真机反馈）：搜索栏在最顶（输入框 +
            搜索 + 刷新同一行），下面一组选项行逐行排——书源 →
