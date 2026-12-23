@@ -1373,7 +1373,7 @@
             });
           };
           var p = loadOne("/quickjs.js?v=9a1e6b3aaff2").then(function () {
-            return loadOne("/engine.js?v=5e66caf53fbd");
+            return loadOne("/engine.js?v=64b7313389b0");
           }).then(function () {
             if (!window.__XiaShuoQJS || !window.__ENGINE_SOURCE__) {
               throw new Error("书源引擎组件没加载上，请检查网络后重试");
@@ -1396,7 +1396,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.44 · 2026-12-17";
+      var APP_BUILD_LABEL = "X说 v1.46 · 2026-12-23";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -8500,7 +8500,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
       }
       window.__tabsLoaded = false;
       function ensureTabs() {
-        return window.__loadSplitScript("tabs", "/tabs.js?v=3c4d6a1b127f", function () {
+        return window.__loadSplitScript("tabs", "/tabs.js?v=6ec6ab41afb5", function () {
           return typeof renderShelf === "function" &&
             typeof renderDiscover === "function" &&
             typeof renderSourceManage === "function" &&
