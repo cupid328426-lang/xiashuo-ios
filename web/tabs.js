@@ -3036,7 +3036,11 @@
           var cur = loadSyncCfg();
           if (r.data.updatedAt > (cur.baseUpdatedAt || 0)) {
             if (syncFingerprint() === cur.fingerprint) syncDownload(true);
-            else notify("云端有更新，本机也有改动，去「我的 → 数据同步」手动选", true);
+            else if (cur.notifiedUpdatedAt !== r.data.updatedAt) {
+              cur.notifiedUpdatedAt = r.data.updatedAt;
+              saveSyncCfg(cur);
+              notify("云端有更新，本机也有改动，去「我的 → 数据同步」手动选", true);
+            }
           }
         }).catch(function () { /* 自动同步失败不打扰 */ });
         var lastFp = syncFingerprint();
