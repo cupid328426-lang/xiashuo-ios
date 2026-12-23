@@ -1174,7 +1174,7 @@
          切回之前选过的平台直接用缓存画出来、一个请求都不发；只有从没
          加载过的选择才真正跑一次发现（书源脚本内部也只按当前选中的
          平台调它自己的分类接口）。v2 的旧缓存键对不上，自然作废。 */
-      var DISCOVER_CACHE_KEY = "novelreader.discoverCache.v3";
+      var DISCOVER_CACHE_KEY = "novelreader.discoverCache.v4";
       /* 发现缓存总量封顶 200KB（2026-12-12 真机普查
          discoverCache.v3:475994，打开新书时与目录种子
          366KB+书源 147KB 叠加抬高基线）。封顶规则（12:25
