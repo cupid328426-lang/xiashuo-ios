@@ -16,7 +16,7 @@
    拆分部署时同步改写该路径。Worker 加载失败时主页面自动
    回退到主线程引擎，不影响使用。 */
 self.window = self;
-importScripts("/quickjs.js?v=9a1e6b3aaff2","/engine.js?v=5e66caf53fbd");
+importScripts("/quickjs.js?v=9a1e6b3aaff2","/engine.js?v=64b7313389b0");
 
 var QJS_INTRINSICS_DEFAULT = 4095;
 var qjsEnginePromise = null;
