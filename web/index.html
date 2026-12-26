@@ -10956,15 +10956,106 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
            上一章能直接从内存接回上方，不必再跑引擎、更不会滑到
            章首就到头回不去。 */
         var sectionTextCache = {};
+        /* 多章预缓存（2026-12-26 Zheng 定：不整本下载，有些
+           书源不允许下太多；最多缓存多几章）：当前章往后
+           预取 5 章、往前 2 章，串行节流、失败静默，跳章
+           在缓存范围内秒开。落盘一份多章缓存（只存当前书、
+           上限 8 章/约 500KB），重开阅读器也在。 */
+        var CHAPTER_CACHE_KEY = "novelreader.chapterCache.v1";
+        function readChapterCache() {
+          try {
+            var o = JSON.parse(window.localStorage.getItem(CHAPTER_CACHE_KEY) || "null");
+            if (o && o.key === key && o.entries && typeof o.entries === "object") return o;
+          } catch (e) { /* 损坏当没有 */ }
+          return { key: key, entries: {} };
+        }
+        function writeChapterCacheEntry(idx, text) {
+          if (!text || text.length > 120000) return;
+          try {
+            var o = readChapterCache();
+            o.entries[idx] = text;
+            var keys = Object.keys(o.entries).map(Number)
+              .sort(function (a, b) { return Math.abs(a - index) - Math.abs(b - index); });
+            var keep = {};
+            keys.slice(0, 8).forEach(function (n) { keep[n] = o.entries[n]; });
+            o.entries = keep;
+            var payload = JSON.stringify(o);
+            while (payload.length > 500000 && Object.keys(o.entries).length > 1) {
+              var ks = Object.keys(o.entries).map(Number)
+                .sort(function (a, b) { return Math.abs(b - index) - Math.abs(a - index); });
+              delete o.entries[ks[0]];
+              payload = JSON.stringify(o);
+            }
+            if (payload.length <= 520000) window.localStorage.setItem(CHAPTER_CACHE_KEY, payload);
+          } catch (e) { /* 写不下不影响阅读 */ }
+        }
+        (function seedChapterCache() {
+          var o = readChapterCache();
+          Object.keys(o.entries).forEach(function (k) {
+            var n = Number(k);
+            if (n >= index - 2 && n <= index + 5 && typeof o.entries[k] === "string") {
+              sectionTextCache[n] = o.entries[k];
+            }
+          });
+        })();
         function rememberSectionText(idx, text) {
           if (!text) return;
           sectionTextCache[idx] = text;
           Object.keys(sectionTextCache).forEach(function (k) {
             var n = Number(k);
-            /* 只留当前章前后各两章正文字符串：再远的章重进时
-               三槽存档/引擎都能补，七章正文常驻只是基线内存。 */
-            if (n < index - 2 || n > index + 2) delete sectionTextCache[k];
+            if (n < index - 2 || n > index + 5) delete sectionTextCache[k];
           });
+          writeChapterCacheEntry(idx, text);
+        }
+        /* 预取队列：目标 = 当前章 +2..+5、-1、-2（+1 由原有
+           bufferedNext 负责）。串行一章一章取、章间歇 4 秒，
+           滑动中/稳定模式/页面隐藏就延后，失败静默且 5 分钟
+           内不重试同一章；用户跳章后按新当前章重算目标。 */
+        var chapterPrefetchTimer = 0;
+        var chapterPrefetchBusy = false;
+        var chapterPrefetchTried = {};
+        function scheduleChapterPrefetch(delay) {
+          if (chapterPrefetchTimer || chapterPrefetchBusy) return;
+          chapterPrefetchTimer = window.setTimeout(function () {
+            chapterPrefetchTimer = 0;
+            void pumpChapterPrefetch();
+          }, delay == null ? 6000 : delay);
+        }
+        async function pumpChapterPrefetch() {
+          if (chapterPrefetchBusy || !root.isConnected) return;
+          if (stableReaderActive() || bodyState !== "ok" ||
+              document.visibilityState === "hidden" || touchDown ||
+              (typeof isUserScrolling === "function" && isUserScrolling()) ||
+              bufferingNext || appendBusy) {
+            scheduleChapterPrefetch(5000);
+            return;
+          }
+          var offsets = [2, 3, 4, 5, -1, -2];
+          var target = -1;
+          for (var i = 0; i < offsets.length; i++) {
+            var n = index + offsets[i];
+            var ch = chapters[n];
+            if (!ch || !ch.url || ch.isVolume || ch.isVip || ch.isPay) continue;
+            if (sectionTextCache[n] || slotTextByIdx[n]) continue;
+            if (bufferedNext && bufferedNext.idx === n) continue;
+            if (chapterPrefetchTried[n] && Date.now() - chapterPrefetchTried[n] < 300000) continue;
+            target = n;
+            break;
+          }
+          if (target < 0) return;
+          chapterPrefetchBusy = true;
+          chapterPrefetchTried[target] = Date.now();
+          try {
+            var text = await fetchChapterText(target, true);
+            if (root.isConnected && text && String(text).trim()) {
+              rememberSectionText(target, text);
+              if (window.__diagBeacon) window.__diagBeacon("chapter-prefetch-ok-" + target);
+            }
+          } catch (e) {
+            if (window.__diagBeacon) window.__diagBeacon("chapter-prefetch-fail-" + target);
+          }
+          chapterPrefetchBusy = false;
+          scheduleChapterPrefetch(4000);
         }
         Object.keys(slotTextByIdx).forEach(function (k) {
           var n = Number(k);
@@ -12792,7 +12883,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           }
           var nxt = bufferTargetIdx();
           if (nxt < 0) return;
-          if (bufferedNext && bufferedNext.idx === nxt) return;
+          if (bufferedNext && bufferedNext.idx === nxt) { scheduleChapterPrefetch(6000); return; }
           if (bufferedNext) { bufferedNext = null; persistBufferedNext(); }
           if (bufferingNext) return; /* 一次只缓冲一章，完成后按新目标再缓冲 */
           if (appendBusy && appendBusyIdx === nxt) return;
@@ -12878,6 +12969,8 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
                它的位置，与 full-save/font-preload 对齐时序。 */
             persistBufferedNext();
             if (window.__diagBeacon) window.__diagBeacon("slot-save-done-" + nxt);
+            rememberSectionText(nxt, text);
+            scheduleChapterPrefetch(6000);
             /* buffer-after 审计（真机 buffer-done→buffer-after
                后 3 秒无信标活动重载）：以前这里同帧叠接章判断
                +补上一章（可能再起引擎取上一章），另有 buffer
@@ -12980,7 +13073,8 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             bufferedText = null;
           }
           if (bufferedText == null && !bypassCache) {
-            var slotText = sectionTextCache[idx] || slotTextByIdx[idx] || readTextSlots()[idx] || null;
+            var slotText = sectionTextCache[idx] || slotTextByIdx[idx] || readTextSlots()[idx] ||
+              readChapterCache().entries[idx] || null;
             if (slotText && settings.paraReview &&
                 slotParaByIdx[idx] !== 1 && !hasParaMarkup(slotText)) slotText = null;
             if (slotText) bufferedText = slotText;
