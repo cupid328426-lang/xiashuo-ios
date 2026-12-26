@@ -1987,6 +1987,11 @@
       function bindDiscBooks(root) {
         if (!root) return;
         var b = discoverUi.books;
+        /* 列表画出后后台预缓存这些书的章数（v1.58 孤岛式）：
+           低优先级串行，不阻塞滚动/点击，书山源在队列内跳过。 */
+        if (typeof queueDetailPrefetch === "function" && b.items.length && !b.stale) {
+          queueDetailPrefetch(b.displaySourceId || discoverUi.sourceId, b.items.slice(0, b.shown));
+        }
         if (b.obs) { b.obs.disconnect(); b.obs = null; }
         root.querySelectorAll(".book-row").forEach(function (row, i) {
           row.addEventListener("click", function () {
@@ -3724,6 +3729,9 @@
           rows.forEach(function (row) { listEl.appendChild(row); });
           bindRows(rows, from);
           renderedCount = to;
+          if (typeof queueDetailPrefetch === "function") {
+            queueDetailPrefetch(sourceId, items.slice(from, to));
+          }
           if (window.__diagBeacon) {
             window.__diagBeacon(mode + "-paint-" + renderedCount + "-" + items.length);
           }
@@ -3749,6 +3757,9 @@
           footerEl = w.querySelector('[data-role="list-footer"]');
           renderedCount = first.length;
           bindRows(Array.prototype.slice.call(listEl.children), 0);
+          if (typeof queueDetailPrefetch === "function") {
+            queueDetailPrefetch(sourceId, first);
+          }
           if (window.__diagBeacon) {
             window.__diagBeacon(mode + "-paint-first-" + renderedCount + "-" + items.length);
           }

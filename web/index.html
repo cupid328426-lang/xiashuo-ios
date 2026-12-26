@@ -1402,7 +1402,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.57 · 2026-12-26";
+      var APP_BUILD_LABEL = "X说 v1.58 · 2026-12-26";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -6701,8 +6701,10 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
          的书把信息（名/作者/封面/简介/目录地址）和章数留一份
          小缓存。再次打开任意一本：首帧就画出信息和「目录
          （N 章）」，且有目录地址就跳过 bookInfo 一步、直接
-         后台拉目录，目录回来局部替换不闪屏。上限 40 本、
-         总量约 300KB、30 天过期，超限淘汰最旧，不撑存储。 */
+         后台拉目录，目录回来局部替换不闪屏。上限 300 本、
+         总量约 2MB、30 天过期，超限淘汰最旧，不撑存储。
+         v1.58 起发现/搜索列表也后台预缓存（见
+         queueDetailPrefetch），没打开过的书点开同样秒显章数。 */
       var DETAIL_INFO_CACHE_KEY = "novelreader.detailInfoCache.v1";
       function readDetailInfoCacheAll() {
         try {
@@ -6730,13 +6732,107 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           all.order = all.order.filter(function (k) { return k !== key; });
           all.order.push(key);
           var payload = JSON.stringify(all);
-          while ((all.order.length > 40 || payload.length > 300000) && all.order.length > 1) {
+          while ((all.order.length > 300 || payload.length > 2000000) && all.order.length > 1) {
             var drop = all.order.shift();
             delete all.entries[drop];
             payload = JSON.stringify(all);
           }
           window.localStorage.setItem(DETAIL_INFO_CACHE_KEY, payload);
         } catch (e) { /* 写不下不影响阅读，下次打开走原路径 */ }
+      }
+      /* 发现/搜索列表目录预缓存（2026-12-26 Zheng：孤岛
+         不管打开哪本书章节都秒显示）：列表画出后低优先级
+         后台逐个预取这些书的详情+目录章数，写入上面的多本
+         缓存，点开没打开过的书也首帧显示章数。串行+间隔
+         节流，不阻塞滚动/点击；用户进详情/阅读器就暂停
+         （详情任务本身 priority 插队），回列表再继续。
+         书山源跳过预取：登录设备上限 5 台且聚合接口重，
+         不对它狂请求；书山书打开过后仍走 v1.57 缓存。
+         失败静默且本会话不重试同一本。 */
+      var detailPrefetchQueue = [];
+      var detailPrefetchQueued = {};
+      var detailPrefetchSeen = {};
+      var detailPrefetchRunning = false;
+      var detailPrefetchTimer = 0;
+      function isShushanSourceId(sourceId) {
+        var stored = typeof storedOf === "function" ? storedOf(sourceId) : null;
+        if (!stored || !stored.source) return false;
+        var name = String(stored.source.bookSourceName || "");
+        var url = String(stored.source.bookSourceUrl || "");
+        return name.indexOf("书山") >= 0 || url.indexOf("vossc.com") >= 0;
+      }
+      function queueDetailPrefetch(sourceId, items) {
+        if (!sourceId || !Array.isArray(items) || !items.length) return;
+        if (isShushanSourceId(sourceId)) return;
+        var added = 0;
+        for (var i = 0; i < items.length && detailPrefetchQueue.length < 40; i++) {
+          var item = items[i];
+          if (!item || !item.bookUrl || !item.name) continue;
+          var key = bookKey(sourceId, item.bookUrl);
+          if (detailPrefetchQueued[key] || detailPrefetchSeen[key]) continue;
+          var cached = readDetailInfoCacheFor(key);
+          if (cached && cached.chapterCount > 0 && cached.info.tocUrl) {
+            detailPrefetchSeen[key] = 1;
+            continue;
+          }
+          detailPrefetchQueued[key] = 1;
+          detailPrefetchQueue.push({ sourceId: sourceId, key: key, ref: itemToRef(sourceId, item) });
+          added++;
+        }
+        if (added && window.__diagBeacon) window.__diagBeacon("detail-prefetch-queue-" + detailPrefetchQueue.length);
+        if (detailPrefetchQueue.length) scheduleDetailPrefetch(1500);
+      }
+      function scheduleDetailPrefetch(delay) {
+        if (detailPrefetchRunning || detailPrefetchTimer) return;
+        detailPrefetchTimer = window.setTimeout(function () {
+          detailPrefetchTimer = 0;
+          void pumpDetailPrefetch();
+        }, delay || 600);
+      }
+      async function pumpDetailPrefetch() {
+        if (detailPrefetchRunning) return;
+        /* 只在列表类页面跑：进详情/阅读器/设置就暂停，
+           不和用户当前操作抢引擎；回列表由新列表渲染
+           再次 queue 唤醒，或下面延时自检。 */
+        var routeName = (typeof app !== "undefined" && app.route) ? app.route.name : "";
+        if (routeName !== "tabs" && routeName !== "list" && routeName !== "search") {
+          if (detailPrefetchQueue.length) scheduleDetailPrefetch(4000);
+          return;
+        }
+        var job = detailPrefetchQueue.shift();
+        if (!job) return;
+        delete detailPrefetchQueued[job.key];
+        detailPrefetchSeen[job.key] = 1;
+        detailPrefetchRunning = true;
+        try {
+          var ref = job.ref;
+          var opts = { priority: false, background: true, timeoutMs: 45000, fetchTimeoutMs: 30000 };
+          var outcome = await run(job.sourceId, "bookInfo", {
+            bookUrl: ref.bookUrl,
+            book: { name: ref.name, author: ref.author, bookUrl: ref.bookUrl, source: ref.source, sing: ref.sing, tab: ref.tab, book_id: ref.book_id },
+          }, opts);
+          var info = outcome && outcome.value;
+          if (info && info.name) {
+            var count = 0;
+            if (info.tocUrl) {
+              try {
+                var tocOutcome = await run(job.sourceId, "toc", {
+                  tocUrl: info.tocUrl,
+                  book: { name: info.name, author: info.author, bookUrl: ref.bookUrl, tocUrl: info.tocUrl, source: ref.source, sing: ref.sing, tab: ref.tab, book_id: ref.book_id },
+                }, opts);
+                var chapters = tocOutcome && tocOutcome.value ? tocOutcome.value.chapters : null;
+                if (Array.isArray(chapters)) count = chapters.length;
+                else if (chapters && typeof chapters.length === "number") count = chapters.length;
+              } catch (e) { /* 目录失败只存信息，点开时详情页自补 */ }
+            }
+            writeDetailInfoCacheFor(job.key, info, count);
+            if (window.__diagBeacon) window.__diagBeacon("detail-prefetch-ok-" + count);
+          }
+        } catch (e) {
+          if (window.__diagBeacon) window.__diagBeacon("detail-prefetch-fail");
+        }
+        detailPrefetchRunning = false;
+        if (detailPrefetchQueue.length) scheduleDetailPrefetch(600);
       }
       function slimDetailInfo(info) {
         info = info || {};
@@ -8629,7 +8725,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
       }
       window.__tabsLoaded = false;
       function ensureTabs() {
-        return window.__loadSplitScript("tabs", "/tabs.js?v=8914a9bcec96", function () {
+        return window.__loadSplitScript("tabs", "/tabs.js?v=a27fd47e825e", function () {
           return typeof renderShelf === "function" &&
             typeof renderDiscover === "function" &&
             typeof renderSourceManage === "function" &&
