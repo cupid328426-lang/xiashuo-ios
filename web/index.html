@@ -704,8 +704,8 @@
         padding: 13px 20px; border-radius: 999px; white-space: nowrap;
         background: var(--glass-card-strong); border: 1px solid var(--glass-border);
         box-shadow: inset 0 1px 0 var(--glass-highlight), 0 8px 24px rgba(0, 0, 0, 0.08);
-        -webkit-backdrop-filter: blur(14px) saturate(160%);
-        backdrop-filter: blur(14px) saturate(160%);
+        /* 不用 backdrop-filter：WKWebView 里加载卡毛玻璃
+           反复重采样会闪烁（2026-12-26 真机）。 */
         font-family: var(--font-ui); font-size: 15px; font-weight: 500;
         line-height: 1; letter-spacing: 0.04em; color: var(--dim);
       }
@@ -8389,6 +8389,26 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           if (drop.indexOf(k) >= 0 && keepRule.indexOf(k) < 0) return;
           out[k] = source[k];
         });
+        /* 番茄源设备修复（2026-12-26 真机正文取不到）：
+           已导入的番茄源 jsLib 里 fqEnsureDevice 提前返回
+           内嵌预注册设备、注册代码不可达，内嵌密钥失效后
+           batch_full 返回 crypt_status=2 占位、正文为空。
+           运行时把这段改回真注册（新源文件已同样修复，
+           重新导入后此补丁不再命中）。只改这一处已知
+           模式，不动其他书源逻辑。 */
+        if (typeof out.jsLib === "string" &&
+            out.jsLib.indexOf("FQ_EMBED_DEV") >= 0 &&
+            out.jsLib.indexOf("return dev;\n    var dev2=fqDeviceRegister();") >= 0) {
+          out.jsLib = out.jsLib
+            .replace("return dev;\n    var dev2=fqDeviceRegister();\n    dev=fqRegisterKey(dev);",
+              "dev=fqDeviceRegister();\n    dev=fqRegisterKey(dev);")
+            .replace('d.device_id==="1386908096686058"||', "")
+            .replace('d.device_id!=="4272023875631420"',
+              'd.device_id!=="4272023875631420"&&d.device_id!=="1386908096686058"')
+            .replace("var item=d.data[itemId];",
+              "var item=d.data[itemId];\n  if(item&&(item.crypt_status===2||!item.content||item.content.length<50)){if(at===0)continue;return \"正文异常:crypt_status=\"+(item.crypt_status||\"?\");}");
+          if (window.__diagBeacon) window.__diagBeacon("fq-device-patch");
+        }
         return out;
       }
       async function run(sourceId, kind, payload, opts) {
@@ -8725,7 +8745,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
       }
       window.__tabsLoaded = false;
       function ensureTabs() {
-        return window.__loadSplitScript("tabs", "/tabs.js?v=a27fd47e825e", function () {
+        return window.__loadSplitScript("tabs", "/tabs.js?v=0ee438c045eb", function () {
           return typeof renderShelf === "function" &&
             typeof renderDiscover === "function" &&
             typeof renderSourceManage === "function" &&
@@ -9179,6 +9199,8 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           var progress = app.state.progress[key];
           var idx = (progress && progress.chapterIndex > 0 && progress.chapterIndex < chapters.length)
             ? progress.chapterIndex : 0;
+          while (idx < chapters.length - 1 &&
+              (!chapters[idx] || chapters[idx].isVolume || !chapters[idx].url)) idx++;
           var ch = chapters[idx];
           if (!ch || !ch.url || ch.isVolume || ch.isVip || ch.isPay) return;
           var slots = ["novelreader.readerText", "novelreader.prevText", "novelreader.nextText"];
@@ -9430,8 +9452,29 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           var w;
           var oldActions = detailWrap ? detailWrap.querySelector('[data-role="detail-actions"]') : null;
           var oldToc = detailWrap ? detailWrap.querySelector('[data-role="detail-toc"]') : null;
-          if (detailWrap && detailWrap.parentNode && lastCoverSig && lastCoverSig === coverSig && oldActions && oldToc) {
+          if (detailWrap && detailWrap.parentNode && oldActions && oldToc) {
+            /* 已有画面就全程局部更新（2026-12-26 真机整页
+               闪白）：封面/书名/作者变化也原地改文字、封面
+               预加载后换 src，绝不整页替换露白。 */
             w = detailWrap;
+            var nameEl = w.querySelector(".detail-name");
+            if (nameEl && info.name) nameEl.textContent = info.name;
+            var authorEl = w.querySelector(".detail-author");
+            if (authorEl && info.author) authorEl.textContent = info.author;
+            var coverImg = w.querySelector(".detail-head img");
+            var newCover = info.coverUrl || ref.coverUrl || "";
+            if (coverImg && newCover && coverImg.getAttribute("src") !== newCover) {
+              var preImg = new Image();
+              preImg.onload = function () { if (coverImg.isConnected) coverImg.src = newCover; };
+              preImg.src = newCover;
+            }
+            var introEl = w.querySelector('[data-role="detail-intro"]');
+            if (introEl && intro) introEl.textContent = intro;
+            else if (!introEl && intro) {
+              var introNode = el('<p data-role="detail-intro"></p>');
+              introNode.textContent = intro;
+              oldActions.parentNode.insertBefore(introNode, oldActions);
+            }
             var lastEl = w.querySelector(".detail-last");
             if (lastEl && info.lastChapter) lastEl.textContent = "最新：" + info.lastChapter;
             var wordEl = w.querySelector(".detail-word");
@@ -9491,6 +9534,11 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
       }
 
       function openReader(ref, info, chapters, index) {
+        /* 开始/继续阅读落在卷标题章时自动跳到第一可读章
+           （2026-12-26 真机：《我不是戏神》开始阅读先落卷
+           标题报错）。目录点卷章同理在阅读器 load 里兜底。 */
+        while (index < chapters.length - 1 &&
+            (!chapters[index] || chapters[index].isVolume || !chapters[index].url)) index++;
         /* 进阅读器前发现缓存封顶（raw 不超 200KB 零解析）：
            首章正文槽落盘不被 476KB 发现缓存挤配额。 */
         if (typeof trimDiscoverCacheStored === "function") {
@@ -11531,6 +11579,12 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
            都能回到上一章，不会滑到本章章首就到头。定位由调用方
            用 scrollToSectionRatio 落到当前章，上一章只在上方候着。 */
         function paintBodyInner(state, arg, animate, prevSec) {
+          /* 同章加载卡已在屏上就不再重绘（2026-12-26 真机
+             加载提示反复闪烁：每次 paintBody 都重建加载卡、
+             动画从头开始+毛玻璃重采样）。 */
+          if (state === "loading" && bodyWrap && bodyWrap.isConnected &&
+              bodyWrap.querySelector(".load-card-reader") &&
+              bodyWrap.querySelector('.reader-inner[data-ch-idx="' + index + '"]')) return;
           theme = readerThemeOf(settings);
           bodyKind = state === "ok" ? classify(arg).kind : state;
           var usePrev = state === "ok" && prevSec && prevSec.idx === index - 1 && pageMode() === "scroll";
@@ -12871,7 +12925,19 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           appendChain = 0;
           var ch = chapters[idx];
           if (!ch) return;
-          if (!ch.url) { bodyState = "error"; bodyError = "这一章没有可读的链接（可能是卷标题）。"; paintBody("error", bodyError); return; }
+          if (!ch.url || ch.isVolume) {
+            /* 卷标题章没有正文：自动进下一可读章，不报错
+               让用户自己找（开始阅读/目录点卷章都走这里）。 */
+            var nxtReadable = idx + 1;
+            while (nxtReadable < chapters.length &&
+                (!chapters[nxtReadable] || chapters[nxtReadable].isVolume || !chapters[nxtReadable].url)) nxtReadable++;
+            if (nxtReadable < chapters.length) {
+              index = nxtReadable;
+              void load(nxtReadable, manual, bypassCache);
+              return;
+            }
+            bodyState = "error"; bodyError = "这一章没有可读的链接（可能是卷标题）。"; paintBody("error", bodyError); return;
+          }
           /* 下一章已后台缓冲好：直接显示正文，不先画「正在加载
              正文」再换正文。点下一章闪一下、加载出来又闪一下，
              就是这两次换屏；缓冲命中只换一次、无缝衔接。 */

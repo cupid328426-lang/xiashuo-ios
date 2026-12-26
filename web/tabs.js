@@ -2017,19 +2017,36 @@
         var box = discoverHost.querySelector(".disc-books");
         if (!box) { paintDiscover(); return; }
         var switching = discoverUi.loading || !!discoverUi.busyAction;
-        box.innerHTML = discBooksHtml(discoverUi.sourceId, switching);
+        var html = discBooksHtml(discoverUi.sourceId, switching);
+        /* 同一份 HTML 不重复 innerHTML 替换（2026-12-26
+           真机切榜单闪屏：每次替换封面重解码+行重排）。 */
+        if (box.__discHtml === html) return;
+        box.__discHtml = html;
+        box.innerHTML = html;
         bindDiscBooks(box);
       }
       async function loadDiscBooks(fresh) {
         var tag = discoverUi.selTag, b = discoverUi.books;
-        if (!tag || b.loading) return;
+        if (!tag) return;
         var key = discTagKey(tag);
+        /* 快速连切标签：新标签 supersede 正在加载的旧标签
+           （seq 作废旧结果），不被 b.loading 挡住后停在
+           旧列表/骨架上。 */
+        if (b.loading && b.key === key && !fresh) return;
         b.key = key;
         b.loading = true;
         b.error = "";
-        b.stale = false;
+        /* 有旧列表时保留旧列表只变淡（stale），新列表回来
+           一次替换；不再先清 stale 重绘骨架（真机闪屏）。 */
+        b.stale = b.items.length > 0 && b.displayKey !== key;
         var seq = ++b.seq;
-        paintDiscBooks();
+        if (b.items.length && discoverHost) {
+          var inner = discoverHost.querySelector(".disc-books-inner");
+          if (inner) inner.classList.add("disc-switching");
+          else paintDiscBooks();
+        } else {
+          paintDiscBooks();
+        }
         try {
           var outcome = await run(tag.sourceId, "fetchList",
             { url: tag.url, ruleSet: "ruleExplore", page: 1 },
@@ -2042,6 +2059,7 @@
           b.page = 1;
           b.done = !b.items.length;
           b.shown = 20;
+          b.stale = false;
           b.displayKey = key;
           b.displaySourceId = tag.sourceId;
           saveDiscBooksCache();
