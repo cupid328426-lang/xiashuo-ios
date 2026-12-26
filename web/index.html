@@ -9269,7 +9269,10 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
              →约2113章），目录回来校正，不干等几秒空白。 */
           var estimateCount = function (inf) {
             var m = String((inf && inf.lastChapter) || "").match(/第\s*(\d+)\s*章/);
-            return m ? parseInt(m[1], 10) + 1 : 0;
+            var n = m ? parseInt(m[1], 10) + 1 : 0;
+            /* 章号小/分卷命名时估算容易差很远（如最新第53章
+               实际610章），只在大章号时估显，免得数字跳变。 */
+            return n >= 200 ? n : 0;
           };
           if (!knownCount) knownCount = estimateCount(info) || estimateCount(ref);
           if (infoCache && window.__diagBeacon) window.__diagBeacon("detail-info-cache-" + knownCount);
