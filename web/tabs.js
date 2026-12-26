@@ -1885,6 +1885,21 @@
             localPayload = JSON.stringify({ id: id, items: localItems, page: b.page, done: false });
           }
           if (localPayload.length < 260000) storageSet("novelreader.discBooks.v1", localPayload);
+          /* 多标签榜单缓存（v1.59）：每个榜单标签各存一份，
+             切回看过的标签先画缓存、后台更新，不再等几秒。
+             上限约 600KB、留最近 12 个标签，LRU 淘汰。 */
+          try {
+            var multi = JSON.parse(storageGet("novelreader.discBooksMulti.v1") || "null") || {};
+            multi[id] = { items: cacheItems.slice(0, 40), page: b.page, done: b.done, at: Date.now() };
+            var keys = Object.keys(multi).sort(function (x, y) { return (multi[y].at || 0) - (multi[x].at || 0); });
+            keys.slice(12).forEach(function (k) { delete multi[k]; });
+            var mp = JSON.stringify(multi);
+            while (mp.length > 600000 && keys.length > 1) {
+              delete multi[keys.pop()];
+              mp = JSON.stringify(multi);
+            }
+            if (mp.length <= 620000) storageSet("novelreader.discBooksMulti.v1", mp);
+          } catch (e3) { /* 多标签缓存写失败不影响显示 */ }
         } catch (e) { /* 缓存写失败不影响本次显示 */ }
       }
       function restoreDiscBooksFromCache() {
@@ -1921,7 +1936,7 @@
           if (b.stale && !switching) { b.stale = false; b.items = []; b.displayKey = ""; }
           return "";
         }
-        var dim = (b.loading && b.items.length) || (switching && b.stale);
+        var dim = (b.loading && b.stale && b.items.length) || (switching && b.stale);
         var h = '<div class="disc-books-inner' + (dim ? " disc-switching" : "") + '">';
         if (b.error && !b.loading) {
           h += '<div class="disc-books-err"><p class="err-text" style="margin:0">加载失败：' + esc(b.error) +
@@ -2036,9 +2051,28 @@
         b.key = key;
         b.loading = true;
         b.error = "";
+        /* 切标签先画该标签缓存榜单（v1.59），后台再拉新
+           列表替换；没缓存才走旧的变淡等待。 */
+        var hadCache = false;
+        if (!fresh && b.displayKey !== key) {
+          try {
+            var multi = JSON.parse(storageGet("novelreader.discBooksMulti.v1") || "null") || {};
+            var hit = multi["list|" + tag.sourceId + "|" + tag.url];
+            if (hit && Array.isArray(hit.items) && hit.items.length) {
+              b.items = hit.items;
+              b.page = typeof hit.page === "number" && hit.page > 0 ? hit.page : 1;
+              b.done = !!hit.done;
+              b.shown = 20;
+              b.displayKey = key;
+              b.displaySourceId = tag.sourceId;
+              hadCache = true;
+              discBeacon("discover-books-tag-cache-" + b.items.length);
+            }
+          } catch (e) { /* 缓存坏了走网络 */ }
+        }
         /* 有旧列表时保留旧列表只变淡（stale），新列表回来
            一次替换；不再先清 stale 重绘骨架（真机闪屏）。 */
-        b.stale = b.items.length > 0 && b.displayKey !== key;
+        b.stale = !hadCache && b.items.length > 0 && b.displayKey !== key;
         var seq = ++b.seq;
         if (b.items.length && discoverHost) {
           var inner = discoverHost.querySelector(".disc-books-inner");
@@ -2058,7 +2092,7 @@
           });
           b.page = 1;
           b.done = !b.items.length;
-          b.shown = 20;
+          b.shown = hadCache ? Math.max(20, Math.min(b.shown, b.items.length)) : 20;
           b.stale = false;
           b.displayKey = key;
           b.displaySourceId = tag.sourceId;

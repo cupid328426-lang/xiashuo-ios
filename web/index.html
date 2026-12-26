@@ -715,11 +715,16 @@
         animation: spin 0.8s linear infinite;
       }
       .load-card::after {
-        content: "..."; width: 0; overflow: hidden; flex-shrink: 0;
+        /* 省略号占位宽度固定、只裁剪显隐：以前宽度动画让
+           整卡宽度跟着跳，真机看就是提示反复闪烁变体。 */
+        content: "..."; width: 0.95em; overflow: hidden; flex-shrink: 0;
         margin-left: -7px; letter-spacing: 2px; text-align: left;
         animation: load-dots 1.4s steps(4, end) infinite;
       }
-      @keyframes load-dots { from { width: 0; } to { width: 0.95em; } }
+      @keyframes load-dots {
+        from { clip-path: inset(0 100% 0 0); }
+        to { clip-path: inset(0 0 0 0); }
+      }
       .load-card-compact { display: inline-flex; margin: 0; padding: 8px 14px; font-size: 13px; }
       .load-card-compact::before { width: 14px; height: 14px; border-width: 2px; }
       .load-card-reader { margin: 64px auto; }
@@ -1402,7 +1407,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.58 · 2026-12-26";
+      var APP_BUILD_LABEL = "X说 v1.59 · 2026-12-26";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -8398,15 +8403,27 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
            模式，不动其他书源逻辑。 */
         if (typeof out.jsLib === "string" &&
             out.jsLib.indexOf("FQ_EMBED_DEV") >= 0 &&
-            out.jsLib.indexOf("return dev;\n    var dev2=fqDeviceRegister();") >= 0) {
+            out.jsLib.indexOf("fqAppContent") >= 0) {
           out.jsLib = out.jsLib
             .replace("return dev;\n    var dev2=fqDeviceRegister();\n    dev=fqRegisterKey(dev);",
               "dev=fqDeviceRegister();\n    dev=fqRegisterKey(dev);")
             .replace('d.device_id==="1386908096686058"||', "")
             .replace('d.device_id!=="4272023875631420"',
-              'd.device_id!=="4272023875631420"&&d.device_id!=="1386908096686058"')
-            .replace("var item=d.data[itemId];",
+              'd.device_id!=="4272023875631420"&&d.device_id!=="1386908096686058"');
+          if (out.jsLib.indexOf("crypt_status===2") < 0) {
+            out.jsLib = out.jsLib.replace("var item=d.data[itemId];",
               "var item=d.data[itemId];\n  if(item&&(item.crypt_status===2||!item.content||item.content.length<50)){if(at===0)continue;return \"正文异常:crypt_status=\"+(item.crypt_status||\"?\");}");
+          }
+          /* 注册用随机 cdid/openudid：固定值被风控盯上后
+             注册/密钥容易失败（孤岛 Cay 版已验证随机路线）。 */
+          out.jsLib = out.jsLib.replace(
+            'var cdid="a1b2c3d4e5f60708",openudid="a1b2c3d4";',
+            'var cdid="",openudid="";for(var _i=0;_i<16;_i++)cdid+="0123456789abcdef".charAt(Math.floor(Math.random()*16));for(var _j=0;_j<8;_j++)openudid+="0123456789abcdef".charAt(Math.floor(Math.random()*16));');
+          /* App 正文失败走番茄网页阅读页兜底（PUA 解码，
+             锁章只有预览+锁定提示，不做锁章提取）。 */
+          out.jsLib = out.jsLib.replace(
+            "var txt=fqExtractLocked(bookId,itemId);",
+            "var _wh=JX.ajax(\"https://fanqienovel.com/reader/\"+itemId);var txt=fqReaderContent(_wh);if(txt&&txt.length<200)txt=\"\";");
           if (window.__diagBeacon) window.__diagBeacon("fq-device-patch");
         }
         return out;
@@ -9248,6 +9265,13 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           var infoCache = (!cache || !Array.isArray(cache.chapters)) ? readDetailInfoCacheFor(key) : null;
           var info = cache ? cache.info : (infoCache ? Object.assign({}, basicInfo, infoCache.info) : basicInfo);
           var knownCount = infoCache ? (infoCache.chapterCount || 0) : 0;
+          /* 预缓存没命中时用最新章节名估章数先显示（第2112章
+             →约2113章），目录回来校正，不干等几秒空白。 */
+          var estimateCount = function (inf) {
+            var m = String((inf && inf.lastChapter) || "").match(/第\s*(\d+)\s*章/);
+            return m ? parseInt(m[1], 10) + 1 : 0;
+          };
+          if (!knownCount) knownCount = estimateCount(info) || estimateCount(ref);
           if (infoCache && window.__diagBeacon) window.__diagBeacon("detail-info-cache-" + knownCount);
           var cachedChapters = cache && Array.isArray(cache.chapters) ? cache.chapters : null;
           header.querySelector(".bar-title").textContent = info.name || ref.name;
@@ -9304,6 +9328,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
               /* 信息一到手立刻落盘并画出来：之后哪怕 toc 没跑完
                  页面就被重载，恢复后也只补 toc，不从头再来。 */
               writeDetailCache(info, cachedChapters, "");
+              if (!knownCount) knownCount = estimateCount(info);
               if (!cachedChapters) paint(info, null, "", false, "正在加载中", false, knownCount);
               /* bookInfo 的 Worker 峰值与目录解析错峰：信息
                  落盘+画出后留 600ms 回收间隔再取目录，不背
