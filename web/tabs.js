@@ -1932,6 +1932,9 @@
         var b = discoverUi.books, tag = discoverUi.selTag;
         restoreDiscBooksFromCache();
         var showBooks = tag && tag.sourceId === activeId;
+        /* 切榜单禁止整页加载中白屏（v1.60）：只要有旧列表，
+           无论 switching 标记如何都保留旧列表到新列表回来。 */
+        if (!showBooks && b.items.length) showBooks = true;
         if (!showBooks && !(b.stale && b.items.length && switching)) {
           if (b.stale && !switching) { b.stale = false; b.items = []; b.displayKey = ""; }
           return "";
@@ -2380,7 +2383,7 @@
         if (hasContent) {
           /* 「正在加载」行在选项行组下方：平时藏着不占位，切换
              进行中才显示，markDiscBusy 也会在原地把它亮出来。 */
-          h += '<div class="disc-loading' + (switching ? " show" : "") + '" role="status"><span class="disc-spinner" aria-hidden="true"></span>正在加载…</div>';
+          h += '<div class="disc-loading' + (switching ? " show" : "") + '" role="status"><span class="disc-spinner" aria-hidden="true"></span>正在加载</div>';
           /* 书籍直接在标签行下面显示（选定标签后局部刷新此区）。
              没选标签时 discBooksHtml 返回空串，.disc-books:empty
              整块隐藏（节点留着给 paintDiscBooks 原地刷新），
