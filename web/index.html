@@ -600,6 +600,9 @@
       .disc-books:empty, .disc-links:empty { display: none; }
       .disc-books .disc-books-note { padding: 16.2px 14.4px; text-align: center; font-size: 11.4px; color: var(--dim); }
       .disc-books .disc-books-err { padding: 12.6px 14.4px 3.6px; text-align: center; }
+      .disc-books .disc-books-err-inline { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 7.2px 14.4px 1.8px; font-size: 11.4px; }
+      .disc-books .disc-books-err-inline .btn-fill { height: 27px; min-height: 0; padding: 0 13.5px; font-size: 11.4px; }
+      .disc-books-inner { transition: opacity 0.25s ease; }
       .disc-link { display: flex; min-height: 39.6px; align-items: center; justify-content: center; border-radius: 14.4px; background: var(--surface); padding: 7.2px; text-align: center; font-size: 12.6px; color: var(--text); box-shadow: var(--card-shadow); transition: transform 0.15s; }
       .disc-link:active { transform: scale(0.97); }
       /* 行尾「更多」与普通选项同为白色胶囊（参考截图），带小箭头；
@@ -1405,7 +1408,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.60 · 2026-12-26";
+      var APP_BUILD_LABEL = "X说 v1.61 · 2026-12-26";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -8424,14 +8427,22 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             "var _wh=JX.ajax(\"https://fanqienovel.com/reader/\"+itemId);var txt=fqReaderContent(_wh);if(txt&&txt.length<200)txt=\"\";");
           /* 真机日志（2026-12-26 18:53）：已导入旧源注册只打
              applog.snssdk.com 且全 404、从未打 log.snssdk.com，
-             注册必失败。运行时统一改到 log 域名（新源文件同改）。 */
-          out.jsLib = out.jsLib.split("applog.snssdk.com").join("log.snssdk.com");
+             注册必失败。只改 device_register 这一条的域名，
+             不全局替换（其他接口可能仍用 applog）。 */
+          out.jsLib = out.jsLib.split("applog.snssdk.com/service/2/device_register")
+            .join("log.snssdk.com/service/2/device_register");
           /* 网页兜底页结构已变：正文不在 muye-reader-content
              div 里，在 __INITIAL_STATE__ 的 chapterData.content
-             （转义 <p>）。旧解析必空、兜底等于没兜底。 */
-          if (out.jsLib.indexOf("__INITIAL_STATE__") < 0) {
+             （转义 <p>）。旧解析必空、兜底等于没兜底。
+             注意转义：v1.60 这里少写一层反斜杠，注入的正则
+             [^"\\] 变 [^"\] 把整个 jsLib 语法弄坏，番茄发现/
+             搜索/正文全在发请求前就报错（真机日志无任何番茄
+             请求）。替换串里的反斜杠必须双写。 */
+          if (out.jsLib.indexOf("chapterData") < 0) {
             out.jsLib = out.jsLib.replace('if(!m) return "本章无正文。";',
-              'if(!m){var _im=html.match(/"chapterData":\{[\s\S]*?"content":"((?:\\.|[^"\\])*)"/);if(_im){try{m=[null,JSON.parse("\""+_im[1]+"\"")];}catch(e){}}if(!m)return "本章无正文。";}');
+              function () {
+                return 'if(!m){var _im=html.match(/"chapterData":\\{[\\s\\S]*?"content":"((?:\\\\.|[^"\\\\])*)"/);if(_im){try{m=[null,JSON.parse("\\""+_im[1]+"\\"")];}catch(e){}}if(!m)return "本章无正文。";}';
+              });
           }
           if (window.__diagBeacon) window.__diagBeacon("fq-device-patch");
         }
@@ -8771,7 +8782,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
       }
       window.__tabsLoaded = false;
       function ensureTabs() {
-        return window.__loadSplitScript("tabs", "/tabs.js?v=439296680b95", function () {
+        return window.__loadSplitScript("tabs", "/tabs.js?v=1c0b819bf763", function () {
           return typeof renderShelf === "function" &&
             typeof renderDiscover === "function" &&
             typeof renderSourceManage === "function" &&

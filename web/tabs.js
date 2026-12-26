@@ -1766,6 +1766,37 @@
               keptSections++;
               continue;
             }
+            /* 书单分区列表没变（行数+首尾行文本一致）就保留
+               旧节点，只同步变淡类和错误行：整区替换封面重
+               解码就是切榜单整区闪（v1.61）。 */
+            if (oNode && fNode &&
+                oNode.classList.contains("disc-books") &&
+                fNode.classList.contains("disc-books")) {
+              var oRows = oNode.querySelectorAll(".book-row");
+              var fRows = fNode.querySelectorAll(".book-row");
+              var sameList = oRows.length > 0 && oRows.length === fRows.length &&
+                oRows[0].textContent === fRows[0].textContent &&
+                oRows[oRows.length - 1].textContent === fRows[fRows.length - 1].textContent;
+              if (sameList) {
+                var oInner = oNode.querySelector(".disc-books-inner");
+                var fInner = fNode.querySelector(".disc-books-inner");
+                if (oInner && fInner) {
+                  oInner.classList.toggle("disc-switching",
+                    fInner.classList.contains("disc-switching"));
+                  var oErr = oInner.querySelector(".disc-books-err");
+                  var fErr = fInner.querySelector(".disc-books-err");
+                  if (fErr && !oErr) {
+                    oInner.insertBefore(fErr, oInner.firstChild);
+                    var rb2 = fErr.querySelector("[data-disc-books-retry]");
+                    if (rb2) rb2.addEventListener("click", function () { void loadDiscBooks(true); });
+                  } else if (!fErr && oErr) {
+                    oErr.remove();
+                  }
+                }
+                keptSections++;
+                continue;
+              }
+            }
             if (oNode && fNode &&
                 oNode.classList.contains("disc-controls") &&
                 fNode.classList.contains("disc-controls")) {
@@ -1936,14 +1967,20 @@
            无论 switching 标记如何都保留旧列表到新列表回来。 */
         if (!showBooks && b.items.length) showBooks = true;
         if (!showBooks && !(b.stale && b.items.length && switching)) {
-          if (b.stale && !switching) { b.stale = false; b.items = []; b.displayKey = ""; }
+          /* 不在这里清旧列表（v1.61）：加载失败/切源后旧列表
+             要留着，只剩错误条+分类条就是这里清掉的。清列表
+             只走 clearDiscTag 的明确路径。 */
           return "";
         }
         var dim = (b.loading && b.stale && b.items.length) || (switching && b.stale);
         var h = '<div class="disc-books-inner' + (dim ? " disc-switching" : "") + '">';
         if (b.error && !b.loading) {
-          h += '<div class="disc-books-err"><p class="err-text" style="margin:0">加载失败：' + esc(b.error) +
-            '</p><button type="button" class="btn-fill" data-disc-books-retry="" style="margin-top:9px;height:36px">重试</button></div>';
+          /* 有旧列表时错误只是一行小提示+重试，不遮挡/不顶走
+             列表（v1.61）；没列表时才用大错误块。 */
+          h += b.items.length
+            ? '<div class="disc-books-err disc-books-err-inline"><span class="err-text">加载失败，仍显示上次列表</span><button type="button" class="btn-fill" data-disc-books-retry="">重试</button></div>'
+            : '<div class="disc-books-err"><p class="err-text" style="margin:0">加载失败：' + esc(b.error) +
+              '</p><button type="button" class="btn-fill" data-disc-books-retry="" style="margin-top:9px;height:36px">重试</button></div>';
         }
         if (b.loading && !b.items.length) {
           h += '<p class="progress-line" style="justify-content:center;padding:16.2px 14.4px 1.8px"><span class="disc-spinner" aria-hidden="true"></span>正在加载「' +
@@ -2039,6 +2076,40 @@
         /* 同一份 HTML 不重复 innerHTML 替换（2026-12-26
            真机切榜单闪屏：每次替换封面重解码+行重排）。 */
         if (box.__discHtml === html) return;
+        /* 列表本身没变、只是变淡/错误提示/加载态变了：原地
+           改 class 和错误行，不整区 innerHTML（v1.61 七猫切
+           榜单整区闪）。签名只含列表内容。 */
+        var b = discoverUi.books;
+        var sig = b.items.length
+          ? b.displayKey + "|" + b.shown + "|" + b.items.length + "|" +
+            (b.items[0].bookUrl || b.items[0].name || "") + "|" +
+            (b.items[Math.min(b.shown, b.items.length) - 1].bookUrl ||
+             b.items[Math.min(b.shown, b.items.length) - 1].name || "") +
+            "|" + (b.loadingMore ? 1 : 0) + (b.done ? 1 : 0)
+          : "";
+        var inner = box.querySelector(".disc-books-inner");
+        if (sig && box.__discSig === sig && inner &&
+            inner.querySelectorAll(".book-row").length) {
+          box.__discHtml = html;
+          var dim = (b.loading && b.stale) || (switching && b.stale);
+          inner.classList.toggle("disc-switching", !!dim);
+          var oldErr = inner.querySelector(".disc-books-err");
+          if (b.error && !b.loading) {
+            if (!oldErr) {
+              var errDiv = document.createElement("div");
+              errDiv.className = "disc-books-err disc-books-err-inline";
+              errDiv.innerHTML = '<span class="err-text">加载失败，仍显示上次列表</span>' +
+                '<button type="button" class="btn-fill" data-disc-books-retry="">重试</button>';
+              inner.insertBefore(errDiv, inner.firstChild);
+              errDiv.querySelector("[data-disc-books-retry]")
+                .addEventListener("click", function () { void loadDiscBooks(true); });
+            }
+          } else if (oldErr) {
+            oldErr.remove();
+          }
+          return;
+        }
+        box.__discSig = sig;
         box.__discHtml = html;
         box.innerHTML = html;
         bindDiscBooks(box);
@@ -2104,6 +2175,9 @@
         } catch (e) {
           if (seq !== b.seq || discTagKey(discoverUi.selTag) !== key) return;
           b.error = discoverErrorText(e);
+          /* 失败保留旧列表且恢复全亮（v1.61），错误只是一行
+             提示，不清空、不一直变淡。 */
+          b.stale = false;
         } finally {
           if (seq === b.seq) {
             b.loading = false;
@@ -2154,7 +2228,9 @@
           group: String(group || ""), sourceId: sourceId };
         var same = discTagKey(discoverUi.selTag) === discTagKey(tag);
         discoverUi.selTag = tag;
-        discoverUi.books.stale = false;
+        /* 切到不同标签时不清 stale（v1.61）：先变亮再变淡
+           本身就是一闪。needLoad 时下面统一置 stale。 */
+        if (same) discoverUi.books.stale = false;
         saveUiSession({ discoverSelTag: tag });
         saveDiscoverUi();
         var chipShown = false;
