@@ -583,7 +583,7 @@
       /* 发现页书单同比（封面在 bookRowHtml compact 分支）：
          标题 14.4、来源/作者 11.4、简介 12，
          行距/内边距同比。 */
-      .disc-books .book-row { gap: 12.6px; padding: 9.9px 14.4px; }
+      .disc-books .book-row { gap: 12.6px; padding: 9.9px 14.4px; content-visibility: auto; contain-intrinsic-size: auto 110px; }
       .disc-books .book-row .bname { font-size: 14.4px; font-weight: 600; line-height: 20.7px; }
       .disc-books .book-row .bsrc, .disc-books .book-row .bauthor { font-size: 11.4px; line-height: 17.1px; margin-top: 2.7px; }
       .disc-books .book-row .bintro { font-size: 12px; line-height: 17.1px; margin-top: 3.6px; }
@@ -614,7 +614,11 @@
          是分组名 + 向下箭头，点它回到分组层。只盖一层浮层、
          淡入淡出，发现页本身不重绘、不闪。 */
       @keyframes disc-pop-in { from { opacity: 0; transform: translateY(-4.8px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
-      .disc-pop-mask { position: fixed; inset: 0; z-index: 50; background: transparent; overscroll-behavior: none; }
+      /* mask 半透明遮罩变暗底下书单（书单保留可见，不隐藏）；
+         纯色半透明零采样，不用 backdrop-filter 防合成峰值。 */
+      /* 无动画/无过渡：全屏层动画是菜单打开 boot 白屏来源之一 */
+      .disc-pop-mask { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.18); overscroll-behavior: none; }
+      .disc-pop-mask.closing { pointer-events: none; }
       /* 菜单卡片本体不滚动：毛玻璃只在外层卡片上，滚动交给内层
          .disc-pop-scroll 独立 div。旧版卡片自己 overflow-y:auto
          又带 backdrop-filter、里面还吸顶标题，iOS WKWebView 上
@@ -628,15 +632,16 @@
         display: flex; flex-direction: column;
         overflow: hidden;
         border-radius: 21.6px; padding: 0;
-        background: var(--glass-bg);
-        -webkit-backdrop-filter: blur(26px) saturate(180%);
-        backdrop-filter: blur(26px) saturate(180%);
+        /* 更多菜单不用毛玻璃：blur(26px) 大面积采样叠在发现页
+           封面墙上，菜单内滑动时合成峰值把 WebView 顶退出
+           （2026-12-23 22:17 日志 pop-scroll 后 boot）。
+           实色卡面视觉接近、零采样。 */
+        background: var(--surface);
         border: 1px solid var(--glass-border);
-        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22), 0 2px 10px rgba(0, 0, 0, 0.10);
-        animation: disc-pop-in 0.18s cubic-bezier(0.32, 0.72, 0.24, 1) backwards;
-        transition: opacity 0.16s ease, transform 0.16s ease;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+        /* 无入场动画/变换：合成层峰值顶 WebView 重载白屏 */
       }
-      .disc-pop.closing { opacity: 0; transform: translateY(-3.6px) scale(0.985); pointer-events: none; }
+      .disc-pop.closing { pointer-events: none; }
       /* 标题行固定在滚动区外（flex 首行，不吸顶、不随内容滚）。 */
       .disc-pop-head {
         flex: 0 0 auto;
@@ -659,6 +664,7 @@
       }
       .disc-pop-scroll::-webkit-scrollbar { display: none; }
       .disc-pop-item {
+        content-visibility: auto; contain-intrinsic-size: auto 39.6px;
         display: flex; width: 100%; align-items: center; gap: 9.6px;
         min-height: 39.6px; padding: 7.2px 12.6px; border-radius: 14.4px;
         touch-action: pan-y;
@@ -1396,7 +1402,7 @@
       var DEVICE_KEY = "novelreader.deviceId";
       /* 软件版本号：显示在「我的」页最后面（登录面板页尾同一行）。
          每次发版只改这一处，两个位置一起更新。 */
-      var APP_BUILD_LABEL = "X说 v1.49 · 2026-12-23";
+      var APP_BUILD_LABEL = "X说 v1.57 · 2026-12-26";
       var memoryFallback = null;
 
       function storageGet(key) {
@@ -6277,6 +6283,78 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         readCache.forEach(function (_v, key) { if (key.indexOf(sourceId + "|") === 0) readCache.delete(key); });
       }
 
+
+      /* 简单 JSON 目录宿主直取：ruleToc 是纯 JSONPath（chapterList $.a.b[*]、
+         chapterName $.x、chapterUrl 模板 {{$.y}}）且 tocUrl 自带签名头
+         （url,{"headers":{...}}）时，宿主直接 fetch+解析，不起 Worker。
+         番茄目录响应大、Worker 解析峰值把 WebView 顶重载、恢复后重取
+         成环（2026-12-23 22:09 日志 toc fetch 期 boot×2 熔断）；宿主
+         解析只有一份 JSON，不叠 WASM 堆。任一条件不满足/失败回退 Worker。 */
+      async function simpleJsonTocFetch(opts) {
+        try {
+          var rule = opts.source && opts.source.ruleToc;
+          var tocUrl = String((opts.payload && opts.payload.tocUrl) || "");
+          /* tocUrl 两种形状：url,{headers} 或纯 url（番茄真机
+             toc-url-passthrough-http-other-167 就是纯 url，
+             v1.51 只认前者导致直取被跳过、仍走 Worker 顶重载）。
+             纯 url 直接 GET，失败回退 Worker。 */
+          var m = tocUrl.match(/^(https?:\/\/\S+?)(?:,(\{.*\}))?$/);
+          if (!rule || !m) return { done: false, reason: "shape" };
+          var opt = m[2] ? JSON.parse(m[2]) : {};
+          var listRule = String(rule.chapterList || "");
+          var nameRule = String(rule.chapterName || "");
+          var urlRule = String(rule.chapterUrl || "");
+          if (!/^\$\.[\w.]+\[\*\]$/.test(listRule) || !/^\$\.\w+$/.test(nameRule) ||
+              !/^https?:\/\/[^\s]+$/.test(urlRule) || /<js|@js/.test(urlRule)) {
+            return { done: false, reason: "rule" };
+          }
+          releaseWorkerForDirect("simple-toc");
+          if (typeof window.__releaseBaselineForToc === "function") {
+            try { window.__releaseBaselineForToc(); } catch (e) { /* 忽略 */ }
+          }
+          var deadline = opts.timeoutMs ? Date.now() + opts.timeoutMs : 0;
+          /* hostSet 必须传书源主机表：番茄 tocUrl 是纯 URL 无签名头，
+             直连 fqnovel 被 CORS 拦（日志 toc-simple-skip-http0），
+             经 VPS 代理转发才能拿到（Worker 路径正是这样成功的）。
+             v1.53 传空表导致直取永远失败、回退 Worker 解析 1.9MB
+             目录顶重载闪屏。 */
+          var resp = await hostFetch({ method: "GET", url: m[1], headers: opt.headers || {} },
+            sourceProxyHosts(opts.source), deadline, opts.fetchTimeoutMs, []);
+          if (!resp || resp.error || resp.status !== 200 || !resp.body) {
+            return { done: false, reason: "http" + ((resp && resp.status) || 0) };
+          }
+          var data = JSON.parse(resp.body); resp = null;
+          var node = data;
+          listRule.slice(2, -3).split(".").forEach(function (k) { node = node && node[k]; });
+          if (!Array.isArray(node) || !node.length) return { done: false, reason: "empty" };
+          var nameKey = nameRule.slice(2);
+          var volKey = /^\$\.\w+$/.test(String(rule.volGroup || "")) ? String(rule.volGroup).slice(2) : "";
+          var chapters = [], lastVol = "";
+          /* 大目录分片建章：4874 章整份同步建对象+落盘渲染叠峰
+             顶重载；每 800 章让出一帧，原始节点逐片释放。 */
+          for (var ci = 0; ci < node.length; ci++) {
+            var it = node[ci]; node[ci] = null;
+            if (ci && ci % 800 === 0) await new Promise(function (r) { setTimeout(r, 0); });
+            if (!it || typeof it !== "object") continue;
+            if (volKey && it[volKey] && String(it[volKey]) !== lastVol) {
+              lastVol = String(it[volKey]);
+              chapters.push({ name: lastVol, url: "", isVolume: true });
+            }
+            var url = urlRule.replace(/\{\{\$\.(\w+)\}\}/g, function (mm, k) {
+              return it[k] == null ? "" : String(it[k]);
+            });
+            chapters.push({ name: String(it[nameKey] || ""), url: url,
+              isVip: !!(it.is_vip || it.isVip), isPay: !!(it.is_pay || it.isPay) });
+          }
+          node = null; data = null;
+          if (!chapters.length) return { done: false, reason: "empty" };
+          if (window.__diagBeacon) window.__diagBeacon("toc-simple-ok-" + chapters.length);
+          return { done: true, outcome: { value: { chapters: chapters, chapterCount: chapters.length },
+            effects: [], state: opts.state, diag: null } };
+        } catch (e) {
+          return { done: false, reason: "err" };
+        }
+      }
       async function runEngine(opts) {
         var sourceId = opts.sourceId;
         if (opts.kind === "bookInfo" || opts.kind === "toc") {
@@ -6323,7 +6401,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
               }, 1500);
               return;
             }
-            if (["explore", "search", "bookInfo", "fetchList"].indexOf(opts.kind) < 0 ||
+            if (["explore", "search", "bookInfo", "fetchList", "content"].indexOf(opts.kind) < 0 ||
                 taskQueue.length) return;
             /* 搜索/详情 Worker 任务一结束就归还 WASM 堆：模板已
                学到、后续同类任务直取 wk0，保活只会在结果渲染后
@@ -6350,6 +6428,14 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
              但不起 Worker、不求值 jsLib，大目录分片解析落盘。
              模板类失败只删目录模板并落到下方 Worker 路径重学
              一次，正文模板不受影响。 */
+          if (opts.kind === "toc") {
+            var simpleToc = await simpleJsonTocFetch(opts);
+            if (simpleToc.done) {
+              if (window.__diagBeacon) window.__diagBeacon("task-toc-done");
+              return simpleToc.outcome;
+            }
+            if (window.__diagBeacon) window.__diagBeacon("toc-simple-skip-" + simpleToc.reason);
+          }
           if (opts.kind === "toc" &&
               directTocEligible(sourceId, opts.state, opts.payload)) {
             var directToc = await directTocFetch(opts);
@@ -6609,6 +6695,49 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
          闪到恢复页再重跑引擎补目录，正文出来后被系统重载又变回
          「正在加载书籍」，就是这么循环的。 */
       var DETAIL_CACHE_KEY = "novelreader.detailCache.v2";
+      /* 多本详情信息+章数缓存（2026-12-26 Zheng：孤岛点书名
+         立马看到章节数，X说目录缓冲半天）：完整目录仍只存
+         最近一本（分片存储，防配额/内存峰值），但每本打开过
+         的书把信息（名/作者/封面/简介/目录地址）和章数留一份
+         小缓存。再次打开任意一本：首帧就画出信息和「目录
+         （N 章）」，且有目录地址就跳过 bookInfo 一步、直接
+         后台拉目录，目录回来局部替换不闪屏。上限 40 本、
+         总量约 300KB、30 天过期，超限淘汰最旧，不撑存储。 */
+      var DETAIL_INFO_CACHE_KEY = "novelreader.detailInfoCache.v1";
+      function readDetailInfoCacheAll() {
+        try {
+          var o = JSON.parse(window.localStorage.getItem(DETAIL_INFO_CACHE_KEY) || "null");
+          if (o && o.entries && Array.isArray(o.order)) return o;
+        } catch (e) { /* 损坏当没有 */ }
+        return { entries: {}, order: [] };
+      }
+      function readDetailInfoCacheFor(key) {
+        var all = readDetailInfoCacheAll();
+        var e = all.entries[key];
+        if (!e || !e.info || Date.now() - (e.at || 0) > 30 * 86400000) return null;
+        return e;
+      }
+      function writeDetailInfoCacheFor(key, info, chapterCount) {
+        if (!key || !info || !info.name) return;
+        try {
+          var all = readDetailInfoCacheAll();
+          var old = all.entries[key];
+          var slim = slimDetailInfo(info);
+          if (typeof slim.intro === "string") slim.intro = slim.intro.slice(0, 1200);
+          all.entries[key] = { info: slim,
+            chapterCount: chapterCount > 0 ? chapterCount : (old ? old.chapterCount || 0 : 0),
+            at: Date.now() };
+          all.order = all.order.filter(function (k) { return k !== key; });
+          all.order.push(key);
+          var payload = JSON.stringify(all);
+          while ((all.order.length > 40 || payload.length > 300000) && all.order.length > 1) {
+            var drop = all.order.shift();
+            delete all.entries[drop];
+            payload = JSON.stringify(all);
+          }
+          window.localStorage.setItem(DETAIL_INFO_CACHE_KEY, payload);
+        } catch (e) { /* 写不下不影响阅读，下次打开走原路径 */ }
+      }
       function slimDetailInfo(info) {
         info = info || {};
         /* 简介只存前 3000 字：个别书简介是整段 HTML，整份存进
@@ -8118,7 +8247,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             if (kind !== "action") return;
             navigate({ name: "search", sourceId: sourceId, keyword: ef.keyword });
           } else if (ef.type === "refreshExplore") {
-            if (inExplore) { if (typeof paintDiscover === "function") paintDiscover(); return; }
+            if (inExplore) { /* explore 进行中不中途重绘：loadDiscover 收尾会统一画一次，中途画一遍+收尾再画一遍就是刷新完又闪一下。 */ return; }
             app.exploreNonce++;
             if (app.route.name === "tabs" && app.tab === "discover") {
               /* 已经在发现页（比如刚切换了平台）：原地重新加载发现内容，
@@ -8500,7 +8629,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
       }
       window.__tabsLoaded = false;
       function ensureTabs() {
-        return window.__loadSplitScript("tabs", "/tabs.js?v=8770a78c29d3", function () {
+        return window.__loadSplitScript("tabs", "/tabs.js?v=8914a9bcec96", function () {
           return typeof renderShelf === "function" &&
             typeof renderDiscover === "function" &&
             typeof renderSourceManage === "function" &&
@@ -8803,6 +8932,9 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             window.__clearTocFetchCache(info.tocUrl);
           }
         }
+        /* 同步进多本信息+章数缓存：换一本书再回来也能首帧
+           显示章数、跳过 bookInfo。信息-only 写入不冲掉旧章数。 */
+        writeDetailInfoCacheFor(key, info, slimChapters ? slimChapters.length : 0);
         return { chaptersPersisted: chaptersPersisted, written: written };
       }
       /* 启动瘦身已存的大缓存（真机普查：detailCache.v2
@@ -8940,13 +9072,65 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         function clearAttempts() { clearTocAttempts(key); }
 
         var loadBusy = false;
+        /* 详情页后台预取目标章正文（2026-12-26 孤岛式）：目录
+           到手后延迟 1.2 秒低优先级取进度章/第一章，存进正文
+           槽，点「开始/继续阅读」直接命中缓存秒开，不现场等。
+           只取一章、付费/卷章不取、槽里已有同章不取；失败
+           静默，进阅读器照常现场取。 */
+        var detailPrefetchDone = false;
+        function prefetchDetailContent(info, chapters) {
+          if (detailPrefetchDone || !Array.isArray(chapters) || !chapters.length) return;
+          var progress = app.state.progress[key];
+          var idx = (progress && progress.chapterIndex > 0 && progress.chapterIndex < chapters.length)
+            ? progress.chapterIndex : 0;
+          var ch = chapters[idx];
+          if (!ch || !ch.url || ch.isVolume || ch.isVip || ch.isPay) return;
+          var slots = ["novelreader.readerText", "novelreader.prevText", "novelreader.nextText"];
+          for (var si = 0; si < slots.length; si++) {
+            var raws = [];
+            try { raws.push(window.localStorage.getItem(slots[si])); } catch (e) { /* 忽略 */ }
+            raws.push(sessionGet(slots[si]));
+            for (var ri = 0; ri < raws.length; ri++) {
+              try {
+                var ct = JSON.parse(raws[ri] || "null");
+                var cti = ct && (typeof ct.index === "number" ? ct.index : ct.idx);
+                if (ct && ct.key === key && cti === idx && typeof ct.text === "string" && ct.text) return;
+              } catch (e) { /* 槽损坏当没有 */ }
+            }
+          }
+          detailPrefetchDone = true;
+          window.setTimeout(function () {
+            if (!wrap.isConnected) return;
+            run(ref.sourceId, "content", {
+              chapterUrl: ch.url,
+              book: { name: info.name, author: info.author, bookUrl: ref.bookUrl, tocUrl: info.tocUrl, durChapterIndex: idx },
+              chapter: { title: ch.name, index: idx, url: ch.url },
+            }, { priority: false, background: true, timeoutMs: 60000, fetchTimeoutMs: 45000 }).then(function (outcome) {
+              var text = outcome && outcome.value ? (outcome.value.text || "") : "";
+              if (!String(text).trim()) return;
+              var payload = JSON.stringify({ key: key, index: idx, idx: idx, text: text,
+                para: app.state.settings.paraReview ? 1 : 0 });
+              if (payload.length >= 300000) return;
+              try { window.localStorage.setItem("novelreader.nextText", payload); }
+              catch (e) { sessionSet("novelreader.nextText", payload); }
+              if (window.__diagBeacon) window.__diagBeacon("detail-prefetch-ok-" + idx);
+            }).catch(function () {
+              if (window.__diagBeacon) window.__diagBeacon("detail-prefetch-fail-" + idx);
+            });
+          }, 1200);
+        }
         async function load(manual) {
           if (loadBusy) return;
           if (manual) clearAttempts();
           var cache = readDetailCache();
           var basicInfo = { name: ref.name, author: ref.author, coverUrl: ref.coverUrl, kind: ref.kind,
             wordCount: ref.wordCount, lastChapter: ref.lastChapter, intro: ref.intro };
-          var info = cache ? cache.info : basicInfo;
+          /* 多本信息缓存命中：首帧就有完整信息+章数（孤岛式
+             秒显），目录地址也在，可跳过 bookInfo 直接拉目录。 */
+          var infoCache = (!cache || !Array.isArray(cache.chapters)) ? readDetailInfoCacheFor(key) : null;
+          var info = cache ? cache.info : (infoCache ? Object.assign({}, basicInfo, infoCache.info) : basicInfo);
+          var knownCount = infoCache ? (infoCache.chapterCount || 0) : 0;
+          if (infoCache && window.__diagBeacon) window.__diagBeacon("detail-info-cache-" + knownCount);
           var cachedChapters = cache && Array.isArray(cache.chapters) ? cache.chapters : null;
           header.querySelector(".bar-title").textContent = info.name || ref.name;
           if (cachedChapters) {
@@ -8965,10 +9149,11 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
               /* 目录真存进存储了才清熔断计数；只在内存里时保留计数，
                  重载循环里计数能累积到熔断，不会无限自动重跑。 */
               if (detailCachePersisted(key, cachedChapters)) clearAttempts();
+              prefetchDetailContent(info, cachedChapters);
               return;
             }
           } else {
-            paint(info, null, "", false, "正在加载中");
+            paint(info, null, "", false, "正在加载中", false, knownCount);
           }
           if (attemptState().count >= 3 && !manual) {
             if (window.__diagBeacon) window.__diagBeacon("toc-breaker-stop-" + attemptState().count);
@@ -8990,14 +9175,18 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
              改文字；源站慢时转圈+省略号本身就是活着的反馈。 */
           var detailOpts = { timeoutMs: 120000, priority: true, fresh: !!manual };
           try {
-            if (!cache || !info.tocUrl || manual) {
+            /* 信息缓存命中且有目录地址：跳过 bookInfo 直接拉
+               目录（少一轮引擎+600ms 错峰）；目录地址过期导致
+               toc 失败时下面自动补 bookInfo 重试一次。 */
+            var skippedBookInfo = !manual && !!infoCache && !!info.tocUrl;
+            if ((!cache && !infoCache) || !info.tocUrl || manual) {
               var outcome = await run(ref.sourceId, "bookInfo", { bookUrl: ref.bookUrl, book: { name: ref.name, author: ref.author, bookUrl: ref.bookUrl, source: ref.source, sing: ref.sing, tab: ref.tab, book_id: ref.book_id } }, detailOpts);
               info = outcome.value;
               header.querySelector(".bar-title").textContent = info.name || ref.name;
               /* 信息一到手立刻落盘并画出来：之后哪怕 toc 没跑完
                  页面就被重载，恢复后也只补 toc，不从头再来。 */
               writeDetailCache(info, cachedChapters, "");
-              if (!cachedChapters) paint(info, null, "", false, "正在加载中");
+              if (!cachedChapters) paint(info, null, "", false, "正在加载中", false, knownCount);
               /* bookInfo 的 Worker 峰值与目录解析错峰：信息
                  落盘+画出后留 600ms 回收间隔再取目录，不背
                  靠背叠峰（12:07 打开新书重载构成之一）。
@@ -9017,10 +9206,27 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
                 var tocOutcome = await run(ref.sourceId, "toc", { tocUrl: info.tocUrl, book: { name: info.name, author: info.author, bookUrl: ref.bookUrl, tocUrl: info.tocUrl, source: ref.source, sing: ref.sing, tab: ref.tab, book_id: ref.book_id } }, detailOpts);
                 chapters = tocOutcome.value.chapters || [];
               } catch (e) {
-                /* 后台刷新失败但手里有旧目录：继续显示旧目录，
-                   不把错误盖到能正常看的目录上。 */
-                tocError = cachedChapters ? "" : (e instanceof Error ? e.message : String(e));
-                chapters = cachedChapters || [];
+                if (skippedBookInfo && !cachedChapters) {
+                  /* 缓存的目录地址可能已过期：补跑 bookInfo 拿
+                     新地址再拉一次目录，不把过期错误丢给用户。 */
+                  try {
+                    var freshOutcome = await run(ref.sourceId, "bookInfo", { bookUrl: ref.bookUrl, book: { name: ref.name, author: ref.author, bookUrl: ref.bookUrl, source: ref.source, sing: ref.sing, tab: ref.tab, book_id: ref.book_id } }, detailOpts);
+                    info = freshOutcome.value;
+                    header.querySelector(".bar-title").textContent = info.name || ref.name;
+                    if (info.tocUrl) {
+                      var tocOutcome2 = await run(ref.sourceId, "toc", { tocUrl: info.tocUrl, book: { name: info.name, author: info.author, bookUrl: ref.bookUrl, tocUrl: info.tocUrl, source: ref.source, sing: ref.sing, tab: ref.tab, book_id: ref.book_id } }, detailOpts);
+                      chapters = tocOutcome2.value.chapters || [];
+                    }
+                  } catch (e2) {
+                    tocError = e2 instanceof Error ? e2.message : String(e2);
+                    chapters = [];
+                  }
+                } else {
+                  /* 后台刷新失败但手里有旧目录：继续显示旧目录，
+                     不把错误盖到能正常看的目录上。 */
+                  tocError = cachedChapters ? "" : (e instanceof Error ? e.message : String(e));
+                  chapters = cachedChapters || [];
+                }
               }
             }
             /* task-toc-done 后第一件事持久化，再渲染：渲染途中
@@ -9042,6 +9248,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
                直接画、不受影响。 */
             if (persisted && persisted.chaptersPersisted) clearAttempts();
             if (manual && cachedChapters) notify("目录已刷新");
+            if (chapters.length) prefetchDetailContent(info, chapters);
           } catch (e) {
             /* 失败不清计数：真实原因照常显示+重试按钮；自动
                加载反复失败/被打断累计 3 次后停下来等用户点，
@@ -9054,7 +9261,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           }
         }
 
-        function paint(info, chapters, tocError, animate, pendingText, showRetry) {
+        function paint(info, chapters, tocError, animate, pendingText, showRetry, knownCount) {
           /* 加入书架/倒序/展开更多等重绘保住滚动位置，不跳回顶部；
              首次加载完成柔和淡入，替代「正在加载书籍信息…」的硬切。 */
           var st = bodyBox.scrollTop;
@@ -9086,7 +9293,9 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             '<button type="button" data-act="read" class="btn-accent" ' + (!chapters.length ? "disabled" : "") + ">" + icon("bookOpen", 21.6) + (progress ? "继续阅读" : "开始阅读") + "</button></div>";
           /* 折叠时只一行「目录（N 章）›」整行可点；展开后标题行
              左侧点收起，刷新目录/倒序保留在右侧。 */
-          var tocTitle = pending ? "目录" : "目录（" + chapters.length + " 章）";
+          var tocTitle = pending
+            ? (knownCount > 0 ? "目录（" + knownCount + " 章）" : "目录")
+            : "目录（" + chapters.length + " 章）";
           var tocHtml = '<section data-role="detail-toc" style="padding:0 14.4px 21.6px"><div style="display:flex;align-items:center;justify-content:space-between;padding-top:14.4px">' +
             '<button type="button" data-act="toc-toggle" aria-expanded="' + (tocOpen ? "true" : "false") + '" style="display:flex;flex:1;min-width:0;align-items:center;gap:3.6px;min-height:32.4px;text-align:left;color:var(--text)">' +
             '<h2 style="margin:0;font-size:17.28px;font-weight:600">' + tocTitle + "</h2>" +
@@ -9645,7 +9854,9 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
           progressDirty = true;
           /* 轻量位置存档（几十字节）慢速滚动时节流写，重载恢复
              靠它回到原屏；快速滑动时不写，停稳后补写。 */
-          if (now - lastPosSaveAt >= 2000 && !touchDown && scrollVelocity <= 0.25) flushReaderPos();
+          /* 位置小存档 400ms 节流且滑动中也写：日志滑动期 boot 重载后
+             靠它恢复，旧版 2 秒+慢速才写，恢复位置回退几行。 */
+          if (now - lastPosSaveAt >= 400) flushReaderPos();
           progressThrottle[key + ":idx"] = idx;
           /* 全量存档不在阅读中途定时跑：save() 要把整个状态
              （含书源脚本）序列化写 localStorage，是主线程重活，
@@ -10695,6 +10906,10 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
            applyBodyStyle 会先摘类重测。 */
         function refreshSectionVisibilityInner() {
           if (!root.isConnected) return;
+          /* 滑动中不切 content-visibility：离屏章估算高度与
+             实高差几行，切换瞬间滚动总高变、正文回退/闪。
+             停稳后 onScrollSettled 再切。 */
+          if (typeof isUserScrolling === "function" && isUserScrolling()) return;
           loadedSections.forEach(function (s) {
             var node = scroll.querySelector('.reader-inner[data-ch-idx="' + s.idx + '"]');
             if (!node) return;
@@ -11533,6 +11748,10 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
              落盘的风险远小于插入帧叠同步写）。 */
           requestAnimationFrame(function () {
             if (!root.isConnected) return;
+            /* 滑动中不修剪/不切离屏渲染：移除上方章的 scrollTop
+               补偿与惯性滚动打架正是下滑回退几行+闪屏来源；
+               停稳 onScrollSettled 会补做修剪与离屏标记。 */
+            if (isUserScrolling()) { invalidateGeom(); return; }
             var rafAnchor = captureScrollAnchor();
             trimSections();
             refreshSectionVisibility();
@@ -11991,8 +12210,7 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
                滚动层插一整章触发重光栅化，叠在滚动上就是闪屏。
                正文已后台缓冲好，停稳后立刻接上；只剩半屏时才
                现场接，免得滑到章末没内容。 */
-            if (isUserScrolling() &&
-                (remain > geomClientHeight * 0.5 || scrollVelocity > 1.2)) {
+            if (isUserScrolling()) {
               /* 高速惯性划动时哪怕只剩半屏也先不插入：整章插入
                  的布局/光栅压在惯性帧上正是闪屏与重载窗口；
                  速度降下来或停稳后 300ms 复查再接，章末状态行
@@ -14410,7 +14628,12 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             if (st > lastAppendScrollTop + 60) appendChain = 0;
             /* 快速滑动：只记位置和速度，不跑每帧的当前章认定/
                接章判断，停稳后 onScrollSettled 一次补齐。 */
-            if (scrollVelocity > 0.7) return;
+            if (scrollVelocity > 0.7) {
+              /* 快速滑动也 400ms 更新一次位置存档（几何缓存，
+                 不量 DOM），重载恢复不回退。 */
+              if (now - lastPosSaveAt >= 400 && !geomDirty) updateCurrentFromScroll();
+              return;
+            }
             /* 当前章认定/接章判断节流到 200ms 一次：慢速划动
                以前每帧 rAF 都跑认定+接章+存进度对象分配，
                划动帧上只记位置速度即可，认定晚 200ms 无感，
@@ -14572,6 +14795,14 @@ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
             author: (route.info && route.info.author) || ref.author,
             tocUrl: route.info ? route.info.tocUrl : undefined,
           };
+          /* 多本信息缓存里有目录地址就直接拉目录，跳过 bookInfo。 */
+          if (!info.tocUrl) {
+            var infoCache = readDetailInfoCacheFor(key);
+            if (infoCache && infoCache.info.tocUrl) {
+              info = Object.assign({}, infoCache.info, info, { tocUrl: infoCache.info.tocUrl });
+              if (window.__diagBeacon) window.__diagBeacon("restore-info-cache-" + (infoCache.chapterCount || 0));
+            }
+          }
           var restoreOpts = { timeoutMs: 60000, priority: true, fetchTimeoutMs: 30000, fresh: !!manual };
           try {
             var chapters = [];

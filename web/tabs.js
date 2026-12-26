@@ -1641,7 +1641,10 @@
         /* 选项下方空白处亮出「正在加载」：加载期间用户有明确的等待落点，
            不用盯着变淡的旧内容猜还要等多久。 */
         var ld = discoverHost.querySelector(".disc-loading");
-        if (ld) ld.classList.add("show");
+        /* 同源手动刷新不亮「正在加载」行：它平时 display:none 不占位，
+           亮出来把书单往下推、刷新完收起又跳回去，就是刷新完莫名
+           闪一下。刷新反馈只靠刷新图标转动。 */
+        if (ld && !noDim) ld.classList.add("show");
         var rb = discoverHost.querySelector('[data-act="refresh"]');
         if (rb) {
           rb.disabled = true;
@@ -2104,9 +2107,15 @@
         }
         restoreDiscBooksFromCache();
         var needLoad = discoverUi.books.displayKey !== discTagKey(tag) || !!discoverUi.books.error;
-        if (needLoad) void loadDiscBooks(false);
+        /* 点分类不闪：旧书单先变淡留着（stale），选中项不在平铺行
+           时先局部补显、再启动加载——旧版先 loadDiscBooks 画骨架/
+           变淡、紧接着 paintDiscover 整页重绘，就是先闪一下再出
+           骨架屏。同一帧内完成两步，浏览器只画最终画面一帧：
+           有旧书单时全程是旧书单变淡，新书单到位一次替换。 */
+        if (needLoad && discoverUi.books.items.length) discoverUi.books.stale = true;
         if (!chipShown) paintDiscover();
-        else if (!needLoad) paintDiscBooks();
+        if (needLoad) void loadDiscBooks(false);
+        else if (chipShown) paintDiscBooks();
         /* 书单区不在视口内时平滑滚到标签行下方，不硬跳。 */
         if (discoverHost) {
           var box = discoverHost.querySelector(".disc-books");
@@ -2472,12 +2481,17 @@
           var pop = el('<div class="disc-pop" role="menu" aria-label="更多选项"></div>');
           mask.appendChild(pop);
           overlayRoot.appendChild(mask);
+          /* 菜单打开期间底下书单保留可见、只靠 mask 半透明遮罩
+             变暗（v1.54 隐藏封面墙成大片白屏，视觉不可接受）。
+             防退出靠菜单实色卡面 + 菜单项 content-visibility，
+             不卸载/不隐藏封面。 */
           var closed = false;
           function closePop() {
             if (closed) return;
             closed = true;
             document.removeEventListener("keydown", onKey, true);
             window.removeEventListener("resize", closePop);
+            mask.classList.add("closing");
             mask.querySelectorAll(".disc-pop").forEach(function (p) { p.classList.add("closing"); });
             window.setTimeout(function () {
               if (mask.parentNode === overlayRoot) overlayRoot.removeChild(mask);
@@ -2586,14 +2600,8 @@
             var scroller = popEl.querySelector(".disc-pop-scroll");
             if (scroller) {
               scroller.scrollTop = 0;
-              /* 真机验收滑动是否真的触发：节流上报 scrollTop。 */
-              var lastBeaconAt = 0;
-              scroller.addEventListener("scroll", function () {
-                var now = Date.now();
-                if (now - lastBeaconAt < 400) return;
-                lastBeaconAt = now;
-                discBeacon("discover-pop-scroll-" + kind + "-" + Math.round(scroller.scrollTop));
-              }, { passive: true });
+              /* 菜单滑动不再发信标：滑动中每 400ms 一次网络信标
+                 叠加合成峰值，已确认滑动可用，撤掉。 */
             }
             var back = popEl.querySelector("[data-pop-back]");
             if (back && onBack) back.addEventListener("click", onBack);
@@ -2987,7 +2995,7 @@
             return true;
           }
           if (r.status === 409) {
-            openConfirm({
+            if (!quiet) openConfirm({
               title: "云端有更新的数据",
               body: "另一台设备在 " + new Date(r.data.updatedAt).toLocaleString() +
                 " 上传过。继续上传会覆盖云端那份；想保留云端的就取消，改点「从云端下载」。",
@@ -3060,7 +3068,6 @@
             else if (cur.notifiedUpdatedAt !== r.data.updatedAt) {
               cur.notifiedUpdatedAt = r.data.updatedAt;
               saveSyncCfg(cur);
-              notify("云端有更新，本机也有改动，去「我的 → 数据同步」手动选", true);
             }
           }
         }).catch(function () { /* 自动同步失败不打扰 */ });
